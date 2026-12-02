@@ -231,13 +231,20 @@ func _hud() -> void:
 	on_foot.model_index=appearance.selected
 	appearance.item_selected.connect(func(i: int):
 		on_foot.model_index=i
-		if on_foot.person.model.animations!=null: on_foot.person.model.dress(i,Color.WHITE,on_foot.hairstyle))
+		if on_foot.person.model.animations!=null: on_foot.person.model.dress(i,on_foot.outfit,on_foot.hairstyle))
 	var hair: OptionButton=settings.choice("Character hairstyle",["Default","Side part","Short cut","Long hair","Buns"],"person_hair",0)
 	on_foot.hairstyle=hair.selected-1
 	hair.item_selected.connect(func(i: int):
 		on_foot.hairstyle=i-1
 		if on_foot.person.model.animations!=null:
-			on_foot.person.model.dress(on_foot.model_index,Color.WHITE,on_foot.hairstyle))
+			on_foot.person.model.dress(on_foot.model_index,on_foot.outfit,on_foot.hairstyle))
+	var outfit_colors := [Color.WHITE,Color("#adbcff"),Color("#f8c8a0"),Color("#a1daac"),Color("#c1c2ca")]
+	var outfits: OptionButton=settings.choice("Character clothes",["Original","Midnight","Clay","Forest","Slate"],"person_outfit",0)
+	on_foot.outfit=outfit_colors[outfits.selected]
+	outfits.item_selected.connect(func(i: int):
+		on_foot.outfit=outfit_colors[i]
+		if on_foot.person.model.animations!=null:
+			on_foot.person.model.dress(on_foot.model_index,on_foot.outfit,on_foot.hairstyle))
 	on_foot.mode_changed.connect(_mobility_changed)
 	on_foot.interact_requested.connect(_walk_interact)
 	pedestrians=preload("res://scripts/people/pedestrians.gd").new()

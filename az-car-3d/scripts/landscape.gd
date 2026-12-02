@@ -116,6 +116,11 @@ func height_at(x: float,z: float) -> float:
 		var road := Region.nearest(Vector2(x,z))
 		var ravine := road.y - 8.0 if absf(z - (350.0 + (x-420)*0.32)) < 32 else road.y - 0.35
 		height = lerpf(ravine, height, smoothstep(10, 36, road.x))
+	if x>607 and x<747 and z>-100 and z<80:
+		var edge := minf(minf(x-607,747-x),minf(z+100,80-z))
+		var lake := ((Vector2(x,z)-Region.LAKE_CENTER)/Region.LAKE_RADII).length()
+		var lakeside_height := lerpf(20.6,21.72,smoothstep(0.69,1.02,lake))
+		height=lerpf(height,lakeside_height,smoothstep(0.0,16.0,edge))
 	return height
 
 func _terrain(x: int,z: int) -> MeshInstance3D:
@@ -163,7 +168,7 @@ func _terrain(x: int,z: int) -> MeshInstance3D:
 		rng.seed = hash(Vector2i(x,z))
 		for i in range(7):
 			var p := Vector3(x + rng.randf_range(5, SIZE - 5), 0, z + rng.randf_range(5, SIZE - 5))
-			if _road_distance(p.x, p.z) >= 18 and not _near_building(p):
+			if _road_distance(p.x, p.z) >= 18 and not _near_building(p) and ((Vector2(p.x,p.z)-Region.LAKE_CENTER)/Region.LAKE_RADII).length()>1.12:
 				_tree(p, rng.randf_range(0.85, 1.45), i % 3, vegetation)
 		_flush_trees(vegetation)
 	_apply_vegetation_detail(instance)

@@ -32,7 +32,6 @@ func _draw() -> void:
 	text_at(str(roundi(absf(vehicle.signed_speed)*3.6)),Vector2(327,138),58)
 	text_at("km/h",Vector2(353,167),19)
 	text_at(vehicle.direction_label(),Vector2(326,86),26,Color(0.4,0.85,1))
-	text_at("AUTO",Vector2(335,239),20)
 	if cockpit.headlights: text_at("LIGHT",Vector2(327,56),18,Color(0.3,0.75,1))
 	if vehicle.high_beams and cockpit.headlights: text_at("HIGH",Vector2(327,80),16,Color(0.3,0.6,1))
 	if fmod(cockpit.clock,0.8)<0.4:

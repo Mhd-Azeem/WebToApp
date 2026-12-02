@@ -178,7 +178,8 @@ func world_test() -> void:
 	scene.car.reset()
 	scene.car.position=Vector3(-3.5,1,850)
 	scene.car.transmission.mode=T.Mode.AUTOMATIC
-	scene.car.transmission.auto_gear=1
+	var ratio := T.FIXED_FORWARD_RATIO
+	var shift_count: int=scene.car.transmission.shift_serial
 	for i in range(120): await physics_frame
 	scene.car.gas=1
 	var max_kph := 0.0
@@ -186,10 +187,12 @@ func world_test() -> void:
 		await physics_frame
 		max_kph=maxf(max_kph,absf(scene.car.signed_speed)*3.6)
 		if scene.car.position.z< -800: scene.car.position.z=850
-		if max_kph>200 and i>120: break
-	check(max_kph>200,"Powered fifth gear physically exceeds 200 km/h")
+		if max_kph>140 and i>120: break
+	check(max_kph>140,"Single-ratio drive reaches highway speed")
+	check(is_equal_approx(scene.car.transmission.ratio(),ratio) and scene.car.transmission.shift_serial==shift_count,
+		"High-speed acceleration retains one ratio without shift events")
 	check(scene.car.position.y>-1,"High-speed road collision supports car")
-	print("High-speed drive peak: ",max_kph," km/h, gear ",scene.car.transmission.auto_gear,", position ",scene.car.position)
+	print("High-speed drive peak: ",max_kph," km/h, fixed ratio ",ratio,", position ",scene.car.position)
 	var landscape = scene.find_child("Landscape",true,false)
 	check(landscape!=null and landscape.tree_count>20 and landscape.terrain_count<100,"Terrain streaming bounds the active chunk count")
 	var hill: Vector3=Vector3(305.2,0,507.3)

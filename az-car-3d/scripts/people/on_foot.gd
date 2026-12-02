@@ -22,6 +22,7 @@ var busy := false
 var enabled := true
 var model_index := 0
 var hairstyle := -1
+var outfit := Color.WHITE
 var sprint := false
 var crouch := false
 var swipe_finger := -1
@@ -134,7 +135,7 @@ func _transition(leaving: bool, door_point: Vector3) -> void:
 		previous_handbrake=car.handbrake
 		car.handbrake=1.0
 	car.release_controls()
-	if person.model.animations==null: person.model.dress(model_index,Color.WHITE,hairstyle)
+	if person.model.animations==null: person.model.dress(model_index,outfit,hairstyle)
 	person.set_live(false)
 	person.show()
 	person.model.rotation.y=car.global_rotation.y

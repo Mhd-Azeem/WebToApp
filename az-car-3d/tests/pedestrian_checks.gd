@@ -13,14 +13,14 @@ func run() -> void:
 	var crowd = scene.pedestrians
 	crowd.graphics_tier=3
 	for i in range(33): await physics_frame
-	check(crowd.actors.size()==9,"High tier allocates a limited pool")
+	check(crowd.actors.size()==15,"High tier allocates a limited pool")
 	var first: CharacterBody3D=crowd.actors[0].body
 	var before := first.position
 	for i in range(70): await physics_frame
 	check(first.position.distance_to(before)>0.2,"Pedestrian follows a sidewalk routine")
 	crowd.graphics_tier=0
 	crowd._refresh()
-	check(crowd.actors.size()==9 and not crowd.actors[8].body.visible,"Low tier recycles dormant actors")
+	check(crowd.actors.size()==15 and not crowd.actors[14].body.visible,"Low tier recycles dormant actors")
 	crowd.raining=true
 	crowd._refresh()
 	check(not first.visible,"Rain reduces outdoor population")

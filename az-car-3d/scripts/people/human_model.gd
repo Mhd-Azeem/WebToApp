@@ -1,6 +1,7 @@
 extends Node3D
 
 const MODELS := ["res://assets/humans/male.glb", "res://assets/humans/female.glb"]
+const Clothing = preload("res://scripts/people/clothing.gdshader")
 const HAIR := ["Hair_SimpleParted","Hair_Buzzed","Hair_Long","Hair_Buns"]
 static var eye_mesh_cache: Dictionary[int, ArrayMesh] = {}
 var animations: AnimationPlayer
@@ -19,9 +20,12 @@ func dress(model_index: int, tint := Color.WHITE, hairstyle := -1) -> void:
 	add_child(model)
 	animations = model.find_children("*","AnimationPlayer",true,false).front()
 	for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
-		if not tint.is_equal_approx(Color.WHITE) and mesh.name.to_lower().contains("superhero"):
-			var material := mesh.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
-			material.albedo_color=tint
+		if mesh.name.to_lower().contains("superhero"):
+			var original := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+			var material := ShaderMaterial.new()
+			material.shader=Clothing
+			material.set_shader_parameter("body_atlas",original.albedo_texture)
+			material.set_shader_parameter("shirt_color",tint)
 			mesh.set_surface_override_material(0,material)
 		if mesh.name == &"Eyes": _configure_eyes(mesh, model_index)
 		# Imported skinned meshes use the shared glTF skin and texture resources.

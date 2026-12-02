@@ -23,9 +23,9 @@ var wheels: Array[VehicleWheel3D] = []
 var visual: Node3D
 var body_hull := BoxShape3D.new()
 var body_shape := CollisionShape3D.new()
-const GARAGE_HULLS := [Vector3(1.78,0.90,4.00),Vector3(1.76,0.98,3.94),Vector3(1.86,1.28,4.10)]
-const GARAGE_MASS := [1.0,0.86,1.16]
-const GARAGE_COM_HEIGHT := [0.0,0.04,0.18]
+const GARAGE_HULLS := [Vector3(1.78,0.90,4.00),Vector3(1.76,0.98,3.94),Vector3(1.86,1.28,4.10),Vector3(1.78,1.09,4.02),Vector3(1.90,1.22,4.30),Vector3(1.82,1.14,4.12)]
+const GARAGE_MASS := [1.0,0.86,1.16,1.07,1.21,1.11]
+const GARAGE_COM_HEIGHT := [0.0,0.04,0.18,0.06,0.14,0.07]
 var garage_kind := "sedan"
 var drive_multiplier := 1.0
 var paint_material: StandardMaterial3D
@@ -48,6 +48,7 @@ func _ready() -> void:
 		transmission=Transmission.new(vehicle_configuration)
 		wheel_physics=WheelPhysics.new(transmission.config)
 	transmission.mode=Transmission.Mode.AUTOMATIC
+	transmission.fixed_drive=true
 	mass = transmission.config.mass_kg
 	collision_mask=3
 	continuous_cd=true
@@ -158,11 +159,11 @@ func apply_garage_vehicle(kind: String, index: int) -> void:
 	body_hull.size=GARAGE_HULLS[index]
 	body_shape.position.y=0.35+body_hull.size.y*0.5
 	center_of_mass=config.center_of_mass+Vector3.UP*float(GARAGE_COM_HEIGHT[index])
-	drive_multiplier=[1.0,0.70,0.90][index]
+	drive_multiplier=[1.0,0.70,0.90,0.82,0.94,0.89][index]
 	for wheel in wheels:
 		wheel.suspension_stiffness=config.suspension_stiffness*mass_scale
 		wheel.suspension_max_force=config.suspension_max_force_n*mass_scale
-		wheel.wheel_roll_influence=[0.12,0.15,0.19][index]
+		wheel.wheel_roll_influence=[0.12,0.15,0.19,0.15,0.18,0.16][index]
 
 func apply_appearance(paint: Color, rims: Color) -> void:
 	if paint_material==null:

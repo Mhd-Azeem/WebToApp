@@ -102,6 +102,7 @@ South coastal road",Vector3(96,5,181),25).rotation.y=PI
 	landmark_count = 4
 	_regional_places(landscape)
 	_urban_details()
+	_lakeside_town()
 	_batch_geometry()
 
 func _regional_places(landscape: Node3D) -> void:
@@ -137,6 +138,35 @@ func _regional_places(landscape: Node3D) -> void:
 		_batch_geometry(place)
 		landmark_count+=1
 
+func _lakeside_town() -> void:
+	var town := Node3D.new()
+	town.name="KandyLakeside"
+	add_child(town)
+	var stone := G.material("plaster",Color("#ded3b6"))
+	var timber := G.material("",Color("#453b2d"))
+	var roof := G.material("tiles",Color("#a96d54"))
+	var glass := G.material("",Color("#48605f"))
+	for lot in [Vector3(666,22,-74),Vector3(695,22,-75),Vector3(677,22,58),Vector3(701,22,58)]:
+		G.box(town,lot+Vector3.UP*1.85,Vector3(13,4.0,9),stone,true)
+		for side in [-1.0,1.0]:
+			var tile := G.box(town,lot+Vector3(0,4.45,side*2.38),Vector3(14,0.2,5.25),roof)
+			tile.rotation.x=side*0.29
+			var z: float = side*4.55
+			G.box(town,lot+Vector3(0,1.1,z),Vector3(1.55,2.22,0.13),timber)
+			for x in [-4.4,-2.5,2.5,4.4]:
+				G.box(town,lot+Vector3(x,2.15,z),Vector3(1.40,1.37,0.16),timber)
+				G.box(town,lot+Vector3(x,2.15,z+side*0.10),Vector3(1.19,1.15,0.05),glass)
+	var tower := Vector3(706,22,-65)
+	G.box(town,tower+Vector3.UP*4,Vector3(3.2,8,3.2),stone,true)
+	for y in [0.25,6.65,8.0]:
+		G.box(town,tower+Vector3.UP*y,Vector3(3.55,0.2,3.55),timber)
+	var clock := G.label(town,"◷",tower+Vector3(0,7.35,1.63),70)
+	clock.pixel_size=0.019
+	G.box(town,tower+Vector3.UP*8.22,Vector3(3.5,0.22,3.5),roof)
+	G.label(town,"KANDY LAKESIDE",Vector3(668,25,-69.3),34).pixel_size=0.012
+	_batch_geometry(town)
+	landmark_count+=1
+
 func _urban_details() -> void:
 	var metal := G.material("",Color(0.13,0.17,0.19))
 	var paint := G.material("",Color(0.92,0.93,0.89))
@@ -150,6 +180,16 @@ func _urban_details() -> void:
 			for z in range(-150,151,8):
 				if _junction(float(z)): continue
 				G.box(self,Vector3(x+side*3.7,0.018,z),Vector3(0.09,0.015,4),paint)
+	var gutter := G.material("concrete",Color("#686c63"))
+	var steel := G.material("",Color("#363b3a"))
+	for street in STREET_X:
+		for sign_side in [-1.0,1.0]:
+			for block_z in [-123.0,-42.0,42.0,121.0]:
+				var edge := Vector3(street+sign_side*7.36,0.019,block_z)
+				G.box(self,edge,Vector3(0.24,0.026,34.0),gutter)
+				G.box(self,edge+Vector3.UP*0.013,Vector3(0.30,0.016,0.90),steel)
+				for slot in range(6):
+					G.box(self,edge+Vector3(0,0.023,-0.35+slot*0.14),Vector3(0.24,0.012,0.032),gutter)
 	# Shelters and parking stay off the existing connected road surfaces.
 	for pos in [Vector3(12,0,115),Vector3(-84,0,-115),Vector3(108,0,35)]:
 		for x in [-2.0,2.0]:

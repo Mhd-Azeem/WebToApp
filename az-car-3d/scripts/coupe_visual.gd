@@ -93,11 +93,15 @@ static func build(parent: Node3D, color: Color,kind := "sedan") -> Node3D:
 	var rear := -0.86
 	if kind=="hatchback": rear=-1.65
 	elif kind=="suv": height=1.78; rear=-1.65
+	elif kind=="taxi": height=1.54; rear=-1.03
+	elif kind=="pickup": height=1.65; rear=-0.70
+	elif kind=="estate": height=1.60; rear=-1.69
 	elif kind=="van": height=2.02; rear=-1.90
 	elif kind=="bus": height=2.25; rear=-1.95
 	elif kind=="motorcycle": height=1.18; rear=-0.15
 	elif kind=="tuk-tuk": height=1.74; rear=-1.90
-	G.profile_mesh(visual,[[-2.0,0.81,1.0,1.08],[rear,0.70,1.01,height],[0.10,0.71,1.01,height],[0.99,0.83,1.0,1.08]],glass)
+	var window_tail := -1.03 if kind=="pickup" else -2.0
+	G.profile_mesh(visual,[[window_tail,0.81,1.0,1.08],[rear,0.70,1.01,height],[0.10,0.71,1.01,height],[0.99,0.83,1.0,1.08]],glass)
 	G.profile_mesh(visual,[[rear,0.69,height-0.03,height+0.03],[rear+0.15,0.70,height-0.02,height+0.04],[0.10,0.70,height-0.02,height+0.04],[0.18,0.68,height-0.03,height+0.03]],paint)
 	for z in [rear+0.12,-0.50,0.12]:
 		for side in [-1,1]:
@@ -162,6 +166,21 @@ static func build(parent: Node3D, color: Color,kind := "sedan") -> Node3D:
 			G.box(visual,Vector3(0,0.49,-2.19),Vector3(1.38,0.13,0.20),chrome)
 		"hatchback":
 			G.box(visual,Vector3(0,height-0.04,rear-0.09),Vector3(1.32,0.06,0.22),paint)
+		"taxi":
+			var taxi_sign := G.material("",Color("#f4bd49"))
+			G.box(visual,Vector3(0,height+0.12,-0.27),Vector3(0.48,0.17,0.26),taxi_sign)
+			for side in [-1.0,1.0]:
+				for block in range(7):
+					G.box(visual,Vector3(side*0.97,0.89,-0.63+block*0.16),Vector3(0.026,0.07,0.15),taxi_sign if block%2==0 else trim)
+		"pickup":
+			G.box(visual,Vector3(0,1.04,-1.57),Vector3(1.45,0.07,0.98),trim)
+			G.box(visual,Vector3(0,1.13,-2.05),Vector3(1.74,0.18,0.11),paint)
+			for side in [-1.0,1.0]:
+				G.box(visual,Vector3(side*0.82,1.13,-1.52),Vector3(0.12,0.18,1.18),paint)
+		"estate":
+			for side in [-1.0,1.0]:
+				G.box(visual,Vector3(side*0.54,height+0.10,-0.75),Vector3(0.07,0.10,1.55),trim)
+			G.box(visual,Vector3(0,height-0.02,-1.62),Vector3(1.38,0.055,0.23),paint)
 		"sedan":
 			G.box(visual,Vector3(0,1.10,-1.87),Vector3(1.76,0.06,0.30),paint)
 			for x in [-0.55,0.55]: G.box(visual,Vector3(x,1.02,-1.87),Vector3(0.06,0.15,0.12),trim)

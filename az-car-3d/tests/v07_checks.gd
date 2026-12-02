@@ -55,7 +55,7 @@ func run() -> void:
 		"Ultra Low changes frame cap, range, and traffic")
 	scene.settings.quality_selector.select(Graphics.Preset.HIGH)
 	scene._select_quality()
-	check(Engine.max_fps==60 and scene.camera.far==285 and scene.traffic.density==10,
+	check(Engine.max_fps==60 and scene.camera.far==285 and scene.traffic.density==16,
 		"High changes frame cap, range, and traffic")
 	scene.weather_selector.select(1)
 	scene._update_weather()
@@ -103,10 +103,27 @@ func run() -> void:
 	touch.pressed=false
 	root.push_input(touch,true)
 	check(is_zero_approx(scene.car.turn),"Releasing the wheel centers touch steering")
+	var region = preload("res://scripts/regional_road.gd")
+	var lake: Vector3=region.DESTINATIONS[5][1]
+	var lakeside_route: PackedVector3Array=scene.gameplay.navigation.route(Vector3(0,0,120),lake)
+	check(lakeside_route.size()>9 and lakeside_route[-2].x>640,"Route network connects Colombo to Kandy Lakeside")
+	scene.landscape.stream_at(lake,true)
+	await physics_frame
+	var space: PhysicsDirectSpaceState3D=scene.get_world_3d().direct_space_state
+	for segment in range(region.LAKESIDE.size()-1):
+		var point: Vector3=(region.LAKESIDE[segment]+region.LAKESIDE[segment+1])*0.5
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(point+Vector3.UP,point-Vector3.UP,1))
+		check(not hit.is_empty() and hit.collider.get_meta("surface","")=="asphalt","Lakeside segment %d has exposed road collision" % segment)
+	scene.traffic.player.position=Vector3(677,23,-52)
+	scene.traffic._recycle(0)
+	check(scene.traffic.routes[0].size()>4 and scene.traffic.vehicles[0].position.x>620,"Lakeside traffic uses the regional loop")
+	scene.car.linear_velocity=Vector3.ZERO
+	for index in range(3,scene.gameplay.progress.VEHICLES.size()):
+		scene.gameplay._switch_vehicle(index)
+		check(scene.car.garage_kind==scene.gameplay.progress.KINDS[index] and scene.car.visual.is_visible_in_tree(),"Extra garage vehicle loads its own model")
 	scene.queue_free()
 	await process_frame
-	await physics_frame
-	print("v0.7 streaming / regional roads / graphics / garage / controls / weather: ", "PASS" if failures==0 else "FAIL")
+	print("World streaming / regional roads / graphics / garage / controls / weather: ", "PASS" if failures==0 else "FAIL")
 	quit(1 if failures else 0)
 
 func check_models() -> void:

@@ -11,6 +11,8 @@ var config: Config
 var engine: EngineMotor
 var coupling: ClutchModel
 var automatic: Automatic
+const FIXED_FORWARD_RATIO := 1.28
+var fixed_drive := false
 var mode := Mode.MANUAL
 var gear := 0
 var selector := "P"
@@ -79,8 +81,8 @@ func select(next: String,speed: float,brake: float) -> bool:
 		return false
 	if selector!=next:
 		selector=next
-		shift_timer=config.auto_shift_s if next in ["R","D"] else 0.0
-		shift_serial+=1
+		shift_timer=config.auto_shift_s if not fixed_drive and next in ["R","D"] else 0.0
+		if not fixed_drive: shift_serial+=1
 		if next=="D": auto_gear=1
 	message="Automatic "+next
 	return true
@@ -110,10 +112,10 @@ func start_stop() -> void:
 func ratio(_speed: float = 0.0) -> float:
 	if mode==Mode.MANUAL: return config.reverse_ratio if gear==-1 else config.forward_ratios[gear]
 	if selector=="R": return config.reverse_ratio
-	return config.forward_ratios[auto_gear] if selector=="D" else 0.0
+	return (FIXED_FORWARD_RATIO if fixed_drive else config.forward_ratios[auto_gear]) if selector=="D" else 0.0
 func update(delta: float,speed: float,gas: float,measured_wheel_omega: float = NAN,grounded: bool = true) -> float:
 	var wheel_omega := speed/config.wheel_radius_m if is_nan(measured_wheel_omega) else measured_wheel_omega
-	if mode==Mode.AUTOMATIC and selector=="D" and shift_timer<=0 and engine.running:
+	if not fixed_drive and mode==Mode.AUTOMATIC and selector=="D" and shift_timer<=0 and engine.running:
 		var next := automatic.schedule(delta,auto_gear,rpm,gas,engine.load,speed,wheel_omega)
 		if next!=auto_gear:
 			auto_gear=next
@@ -125,6 +127,9 @@ func update(delta: float,speed: float,gas: float,measured_wheel_omega: float = N
 	var dt := delta/ticks
 	var torque_sum := 0.0
 	var throttle_request := gas
+	if fixed_drive and mode==Mode.AUTOMATIC:
+		# Roll off power near the ceiling instead of repeatedly cutting ignition.
+		throttle_request *= 1.0-smoothstep(config.redline_rpm-500.0,config.redline_rpm,float(rpm))
 	if r<0 and speed<0 and absf(speed)*3.6>config.reverse_speed_limit_kph: throttle_request=0
 	for i in range(ticks):
 		shift_timer=maxf(0,shift_timer-dt)
@@ -142,7 +147,7 @@ func update(delta: float,speed: float,gas: float,measured_wheel_omega: float = N
 				clutch_torque=coupling.solve(dt,free_omega,input_omega,clutch,input_inverse)
 				drive_torque=clutch_torque
 			else:
-				automatic.lockup=auto_gear>=3 and absf(speed)>13 and shaft_rpm>1300 and automatic.cooldown<=0 and (gas<0.8 or absf(speed)>35)
+				automatic.lockup=not fixed_drive and auto_gear>=3 and absf(speed)>13 and shaft_rpm>1300 and automatic.cooldown<=0 and (gas<0.8 or absf(speed)>35)
 				if automatic.lockup:
 					clutch_torque=coupling.solve(dt,free_omega,input_omega,0,input_inverse)
 					drive_torque=clutch_torque

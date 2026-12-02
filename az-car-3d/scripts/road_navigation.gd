@@ -23,6 +23,13 @@ func _init() -> void:
 		if i>0: links.append(Vector2i(size+i-1,size+i))
 	links.append(Vector2i(3*count+1,size))
 	links.append(Vector2i(3*count+9,points.size()-1))
+	var branch_start := points.size()
+	links.append(Vector2i(size+Region.APPROACH_INDEX,branch_start))
+	for i in range(1,Region.LAKESIDE.size()-1):
+		points.append(Region.LAKESIDE[i])
+		if i>1: links.append(Vector2i(branch_start+i-2,branch_start+i-1))
+	links.append(Vector2i(points.size()-1,branch_start))
+
 
 func route(origin: Vector3, destination: Vector3) -> PackedVector3Array:
 	var from := _nearest(origin)

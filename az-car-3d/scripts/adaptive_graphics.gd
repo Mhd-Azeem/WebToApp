@@ -5,7 +5,7 @@ const NAMES := ["Ultra Low", "Low", "Medium", "High", "Auto"]
 const SCALES := [0.60, 0.75, 0.90, 1.0]
 const DISTANCES := [150.0, 190.0, 235.0, 285.0]
 const VEGETATION := [0.0, 0.35, 0.70, 1.0]
-const TRAFFIC := [4, 6, 8, 10]
+const TRAFFIC := [4, 7, 11, 16]
 
 var selected := Preset.LOW
 var tier := Preset.LOW

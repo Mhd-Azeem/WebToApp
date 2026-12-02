@@ -1,6 +1,8 @@
 extends Node
 # Original procedural PCM loops; native Godot mixing, no per-sample render loop.
 const RATE := 16000
+const RecordedMotor=preload("res://assets/audio/engine-recording.wav")
+const RECORDING_FREQUENCY := 42.8
 static var cache := {}
 var car: VehicleBody3D
 var engine_volume := 1.0
@@ -10,13 +12,10 @@ var layers: Array[AudioStreamPlayer] = []
 var references := PackedFloat32Array()
 var noises := {}
 var starter: AudioStreamPlayer
-var shift_sound: AudioStreamPlayer
-var grind_sound: AudioStreamPlayer
+var recorded_motor: AudioStreamPlayer
 var lifecycle: AudioStreamPlayer
 var ignition: AudioStreamPlayer
 var last_ignition := 0
-var last_shift := 0
-var last_grind := 0
 var last_stall := 0
 var last_shutdown := 0
 var frequency := 0.0
@@ -46,12 +45,13 @@ func _ready() -> void:
 	layer_weights.resize(references.size())
 	for i in range(references.size()):
 		layers.append(_player(_stream("engine"+str(i),references[i]*car.transmission.config.engine_cylinders/120.0,1.5,true)))
-	for kind in ["rolling","wind","brake","horn"]:
+	for kind in ["rolling","loose","wind","horn"]:
 		noises[kind]=_player(_stream(kind,0,1.5,true))
+	var recording := RecordedMotor.duplicate() as AudioStreamWAV
+	recording.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	recording.loop_end=recording.data.size()/2
+	recorded_motor=_player(recording)
 	starter=_player(_stream("starter",0,1.5,true))
-	shift_sound=_player(_stream("shift",0,0.12,false),false)
-	grind_sound=_player(_stream("grind",0,0.22,false),false)
-	grind_sound.volume_db=-80 # Kept for compatibility; do not play abrasive grinding audio.
 	lifecycle=_player(_stream("stall",0,0.4,false),false)
 	ignition=_player(_stream("ignition",0,0.10,false),false)
 	last_ignition=car.transmission.engine.ignition_serial
@@ -76,24 +76,27 @@ static func _stream(kind: String,hz: float,duration: float,looping: bool) -> Aud
 	var filtered := 0.0
 	for i in range(frames):
 		var time := float(i)/RATE
-		var phase := TAU*hz*time
+		var phase := TAU*(roundf(hz*duration)/duration if looping else hz)*time
 		var n := rng.randf_range(-1,1)
 		filtered=lerpf(filtered,n,0.14 if kind!="wind" else 0.025)
 		var v := 0.0
 		if kind.begins_with("engine"):
 			var index := int(kind.trim_prefix("engine"))
-			v=sin(phase)*0.19+sin(phase*2)*0.08+sin(phase*3)*0.045
-			v+=sin(phase*4)*(0.012+index*0.012)+sin(phase*6)*index*0.008
+			var pulse := phase + 0.13*sin(phase*2.0-0.45)
+			var exhaust := sin(pulse-0.35)*0.16 + sin(pulse*2.0+0.32)*0.063
+			var intake := sin(phase*3.0+0.72)*0.031 + sin(phase*4.0-0.6)*(0.008+index*0.009)
+			var vibration := sin(phase*5.0+1.1)*0.009 + sin(phase*7.0)*index*0.004
+			v=exhaust+intake+vibration
 		elif kind=="horn": v=(sin(TAU*440*time)+sin(TAU*554*time))*0.16
 		elif kind=="starter": v=sin(TAU*45*time)*0.1+sin(TAU*130*time)*0.08+filtered*0.12
-		elif kind=="skid": v=filtered*0.04 # No high-frequency tire squeal
-		elif kind=="shift": v=filtered*0.65*exp(-time*28)+sin(TAU*250*time)*0.1*exp(-time*40)
+		elif kind=="loose": v=filtered*0.41 + n*0.048
+		elif kind=="rolling": v=filtered*0.31
+		elif kind=="wind": v=filtered*0.41
 		elif kind.begins_with("step_"):
 			var soft := kind=="step_soft"
 			var envelope := minf(1.0,time*230.0)*exp(-time*(38.0 if soft else 56.0))
 			v=(filtered*(0.44 if soft else 0.96)+sin(TAU*(58.0 if soft else 116.0)*time)*0.19)*envelope
 		elif kind=="ignition": v=filtered*0.5*exp(-time*45)
-		elif kind=="grind": v=0.0 # Silent rather than screeching
 		elif kind=="stall" or kind=="shutdown": v=sin(TAU*(40*time-30*time*time))*0.25*exp(-time*8)+filtered*0.08
 		else: v=filtered*0.5
 		# Noise loops have short edge fades; the harmonic engine loops have
@@ -127,11 +130,14 @@ func _process(delta: float) -> void:
 	if e.ignition_serial!=last_ignition:
 		ignition.volume_db=-10+linear_to_db(maxf(0.00001,effects_volume))
 		ignition.play()
-	audible_rpm=lerpf(audible_rpm,maxf(100,e.rpm),1-exp(-delta*18))
+	audible_rpm=lerpf(audible_rpm,maxf(100,e.rpm),1-exp(-delta*8))
 	frequency=audible_rpm*car.transmission.config.engine_cylinders/120.0
 	var load := clampf(absf(e.load),0,1)
 	engine_mix=(0.60+load*0.28+e.throttle*0.12) if e.running else 0.0
-	if e.ignition_cut: engine_mix*=0.06
+	if e.ignition_cut and not t.fixed_drive: engine_mix*=0.06
+	var recorded_weight := 0.38*(1.0-smoothstep(125.0,173.0,frequency)) if t.fixed_drive else 0.0
+	recorded_motor.pitch_scale=clampf(frequency/RECORDING_FREQUENCY,0.25,4.0)
+	_volume(recorded_motor,recorded_weight*engine_mix*engine_volume,delta)
 	for i in range(layers.size()):
 		var weight := 0.0
 		if i==0 and audible_rpm<=references[0]: weight=1
@@ -140,16 +146,9 @@ func _process(delta: float) -> void:
 		elif i>0 and audible_rpm<=references[i]: weight=clampf((audible_rpm-references[i-1])/(references[i]-references[i-1]),0,1)
 		layer_weights[i]=weight
 		layers[i].pitch_scale=clampf(audible_rpm/references[i],0.25,4)
-		_volume(layers[i],weight*engine_mix*ENGINE_GAIN*engine_volume,delta,35 if e.ignition_cut else 14)
+		_volume(layers[i],weight*engine_mix*ENGINE_GAIN*engine_volume*(1.0-recorded_weight),delta)
 	_volume(starter,0.75*engine_volume if e.state==1 else 0.0,delta)
 	starter.pitch_scale=clampf(maxf(150,e.rpm)/400,0.5,1.7)
-	if t.shift_serial!=last_shift:
-		last_shift=t.shift_serial
-		shift_sound.volume_db=-7+linear_to_db(maxf(0.00001,effects_volume))
-		shift_sound.play()
-	if t.grind_serial!=last_grind:
-		last_grind=t.grind_serial
-		pass # Rejected gear changes retain the dashboard message; no screech.
 	if e.stall_serial!=last_stall or e.shutdown_serial!=last_shutdown:
 		var stalled: bool=e.stall_serial!=last_stall
 		last_stall=e.stall_serial
@@ -160,9 +159,14 @@ func _process(delta: float) -> void:
 	last_ignition=e.ignition_serial
 	var speed := car.linear_velocity.length()
 	var road := clampf(speed/45,0,1) if car.wheel_physics.grounded else 0.0
-	_volume(noises.rolling,road*0.24*road_volume,delta)
+	var loose_contacts := 0
+	for wheel: VehicleWheel3D in car.wheels:
+		var surface := wheel.get_contact_body() if wheel.is_in_contact() else null
+		if is_instance_valid(surface) and surface.get_meta("surface","") in ["grass","sand"]:
+			loose_contacts+=1
+	var loose := float(loose_contacts)/4.0
+	_volume(noises.rolling,road*0.27*(1.0-loose*0.7)*road_volume,delta)
+	_volume(noises.loose,road*0.38*loose*road_volume,delta)
 	noises.rolling.pitch_scale=clampf(speed/16,0.5,2.0)
 	_volume(noises.wind,pow(clampf(speed/65,0,1),1.7)*0.10*road_volume,delta)
-	_volume(noises.brake,0.0,delta) # Remove sharp brake hiss/squeal
-	# Tire squeal disabled: retain traction/skid physics without the irritating screech.
 	_volume(noises.horn,0.8*effects_volume if car.horn>0 and car.controls_enabled else 0.0,delta,25)

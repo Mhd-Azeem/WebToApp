@@ -2,7 +2,8 @@ extends Node3D
 
 const HumanModel = preload("res://scripts/people/human_model.gd")
 const Signals = preload("res://scripts/traffic_signal.gd")
-const LIMITS := [2,4,6,9]
+const LIMITS := [2,5,9,15]
+const Region = preload("res://scripts/regional_road.gd")
 const PEOPLE := [
 	["Nirmala","shopkeeper","The tea shop is on the corner near the crossing.",Color(1.0,0.97,0.88),0.95],
 	["Arun","commuter","Head north along this street for the hill road.",Color(0.76,0.64,0.54),1.0],
@@ -13,6 +14,12 @@ const PEOPLE := [
 	["Ayesha","resident","The road east leads to the paddy fields.",Color(0.92,0.79,0.74),1.02],
 	["Ruwan","shopkeeper","The repair shop is close to the main road.",Color(0.78,0.69,0.62),1.06],
 	["Fathima","commuter","The crossing is just past the next shelter.",Color(0.96,0.82,0.78),0.98],
+	["Maya","visitor","The clock tower is above the lakeside road.",Color("#fbcda7"),1.03],
+	["Tharindu","vendor","The lakeside loop connects back to the hill road.",Color("#aacdf4"),1.05],
+	["Priya","resident","The small tiled shops are across the road.",Color("#cad991"),0.98],
+	["Irfan","driver","The next bend joins the main road north.",Color("#cad3d7"),1.09],
+	["Kavitha","visitor","There is a walkway beside the lake.",Color("#f1bcac"),0.94],
+	["Naveen","worker","The lake road has a view of the hills.",Color("#b7c1d3"),1.02],
 ]
 
 var focus: Node3D
@@ -68,7 +75,8 @@ func _add_actor(index: int) -> void:
 	var model := HumanModel.new()
 	body.add_child(model)
 	model.dress(1-index%2,PEOPLE[index][3],(2 if index%4==0 else 3) if index%2==0 else (0 if index%4==1 else 1))
-	model.scale=Vector3(1.0,PEOPLE[index][4],1.0)
+	var build := 0.91+float((index*7)%5)*0.045
+	model.scale=Vector3(build,PEOPLE[index][4],build)
 	actors.append({"body":body,"model":model,"route":PackedVector3Array(),"target":0,"wait":0.0,"stuck":0.0})
 
 func _unspawn(actor: Dictionary) -> void:
@@ -93,6 +101,15 @@ func _place(index: int, cell: Vector2i) -> void:
 		var near_corner := Vector3(parallel,0.24,end_z)
 		var far_corner := Vector3(street-sidewalk,0.24,end_z)
 		route=PackedVector3Array([route[0],near_corner,far_corner,Vector3(street-sidewalk,0.24,longitudinal),far_corner,near_corner])
+	if cell.x>=7:
+		var path := Region.LAKESIDE
+		var start: int=1+index%7
+		var a: Vector3=path[start]
+		var b: Vector3=path[start+1]
+		var direction := (b-a).normalized()
+		var sidewalk_offset := Vector3(direction.z,0,-direction.x)*6.25
+		var distance := 3.0+float(index/7)*5.0
+		route=PackedVector3Array([a+sidewalk_offset+direction*distance,b+sidewalk_offset-direction*6.0])
 	actor.route=route
 	actor.target=1
 	actor.wait=index*0.24
@@ -106,7 +123,8 @@ func _place(index: int, cell: Vector2i) -> void:
 func _refresh() -> void:
 	var p := focus.position
 	var in_city := absf(p.x)<131 and absf(p.z)<172 and p.y<4
-	var count: int=LIMITS[clampi(graphics_tier,0,3)] if in_city else 0
+	var lakeside := p.x>622.0 and p.x<745.0 and absf(p.z)<85.0 and p.y>19.0
+	var count: int=LIMITS[clampi(graphics_tier,0,3)] if in_city or lakeside else 0
 	if daylight<0.25 or raining: count=maxi(0,count-2)
 	var cell := Vector2i(floori(p.x/80.0),floori(p.z/80.0))
 	for index in range(count):

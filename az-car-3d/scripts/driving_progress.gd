@@ -1,8 +1,8 @@
 extends RefCounted
 
 const SAVE_PATH := "user://driving-progress.cfg"
-const VEHICLES := ["Sport coupe", "City hatchback", "Touring SUV"]
-const KINDS := ["sedan", "hatchback", "suv"]
+const VEHICLES := ["Sport coupe", "City hatchback", "Touring SUV", "Coastal taxi", "Highland pickup", "Touring estate"]
+const KINDS := ["sedan", "hatchback", "suv", "taxi", "pickup", "estate"]
 const PAINTS := [Color(0.19,0.25,0.30),Color(0.74,0.15,0.10),Color(0.13,0.38,0.63),Color(0.89,0.89,0.84),Color(0.25,0.46,0.21)]
 const WHEELS := [Color(0.53,0.60,0.66),Color(0.22,0.24,0.25),Color(0.77,0.61,0.39)]
 const MISSIONS := ["Parking practice", "Coastal delivery", "Highland drive"]
@@ -12,8 +12,8 @@ const REWARD := [75,180,140]
 var vehicle := 0
 var paint := 0
 var wheels := 0
-var fuel := PackedFloat32Array([45,45,45])
-var wear := PackedFloat32Array([0,0,0])
+var fuel := PackedFloat32Array([45,45,45,45,45,45])
+var wear := PackedFloat32Array([0,0,0,0,0,0])
 var credits := 150
 var distance_m := 0.0
 var achievements := PackedStringArray()
@@ -29,10 +29,10 @@ func load_from(path := SAVE_PATH) -> void:
 	wheels = clampi(int(state.get_value("garage","wheels",0)),0,WHEELS.size()-1)
 	var saved_fuel = state.get_value("garage","fuel",fuel)
 	var saved_wear = state.get_value("garage","wear",wear)
-	if saved_fuel is PackedFloat32Array and saved_fuel.size() == VEHICLES.size():
-		for i in range(fuel.size()): fuel[i] = clampf(saved_fuel[i],0,45)
-	if saved_wear is PackedFloat32Array and saved_wear.size() == VEHICLES.size():
-		for i in range(wear.size()): wear[i] = clampf(saved_wear[i],0,1)
+	if saved_fuel is PackedFloat32Array:
+		for i in range(mini(fuel.size(),saved_fuel.size())): fuel[i] = clampf(saved_fuel[i],0,45)
+	if saved_wear is PackedFloat32Array:
+		for i in range(mini(wear.size(),saved_wear.size())): wear[i] = clampf(saved_wear[i],0,1)
 	credits = maxi(0,int(state.get_value("progress","credits",150)))
 	distance_m = maxf(0,float(state.get_value("progress","distance",0.0)))
 	var earned = state.get_value("progress","achievements",achievements)

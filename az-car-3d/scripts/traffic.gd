@@ -2,10 +2,11 @@ extends Node3D
 
 const Coupe = preload("res://scripts/coupe_visual.gd")
 const G = preload("res://scripts/geometry.gd")
+const Region = preload("res://scripts/regional_road.gd")
 const Signals = preload("res://scripts/traffic_signal.gd")
 const Audio = preload("res://scripts/engine_audio.gd")
-const KINDS := ["sedan","truck","suv","hatchback","bus","van","motorcycle","tuk-tuk"]
-const PAINT := ["95a5b1","37618a","514f49","a43e36","dfbd72","d4d6d1","323941","488679","743e43","778a92"]
+const KINDS := ["sedan","truck","suv","hatchback","bus","van","motorcycle","tuk-tuk","taxi","pickup","estate"]
+const PAINT := ["95a5b1","37618a","514f49","a43e36","dfbd72","d4d6d1","323941","488679","743e43","778a92","b9a266","3d5669","395749","9d7d73","667e87","59494e"]
 const MAIN_X := [-96.0, 0.0, 96.0]
 const LOOP_Z := [-960.0,-640.0,-320.0,-160.0,0.0,160.0,320.0,640.0,960.0]
 
@@ -43,12 +44,14 @@ func set_enabled(value: bool) -> void:
 	set_physics_process(enabled)
 
 func set_density(value: int) -> void:
-	density = clampi(value, 0, 10)
+	density = clampi(value, 0, PAINT.size())
 	set_enabled(enabled)
 
 func _activate(index: int, active: bool) -> void:
 	var body := vehicles[index]
-	if active and not body.visible: _recycle(index)
+	if active and not body.visible:
+		_recycle(index)
+		active=body.position.x> -400.0
 	body.visible = active
 	body.collision_layer = 2 if active else 0
 
@@ -87,6 +90,9 @@ func _populate() -> void:
 
 func _recycle(index: int) -> void:
 	var focus := player.position if is_instance_valid(player) else Vector3(0,0,120)
+	if focus.x>603 and absf(focus.z)<118:
+		_recycle_lakeside(index,focus)
+		return
 	var region := 0
 	for j in range(1,LOOP_Z.size()-1):
 		if absf(focus.z-LOOP_Z[j]) < absf(focus.z-LOOP_Z[region]): region=j
@@ -136,6 +142,36 @@ func _recycle(index: int) -> void:
 	pass_time[index] = 0
 	passing[index] = false
 
+func _recycle_lakeside(index: int, focus: Vector3) -> void:
+	var route := PackedVector3Array(Region.LAKESIDE.slice(1,-1))
+	if index%2==1: route.reverse()
+	routes[index]=route
+	var point := Vector3.ZERO
+	for attempt in range(route.size()*2):
+		var segment := (index+attempt)%route.size()
+		var a := route[segment]
+		var b := route[(segment+1)%route.size()]
+		var heading := (b-a).normalized()
+		var fraction := 0.3 if (index/route.size()+attempt/route.size())%2==0 else 0.72
+		point=a.lerp(b,fraction)+_left(heading)*2.9
+		if point.distance_to(focus)<21.0: continue
+		var clear := true
+		for other in vehicles:
+			if other!=vehicles[index] and other.visible and other.position.distance_to(point)<7.5:
+				clear=false
+				break
+		if not clear: continue
+		targets[index]=(segment+1)%route.size()
+		vehicles[index].position=point
+		vehicles[index].rotation.y=atan2(heading.x,heading.z)
+		speeds[index]=0.0
+		lanes[index]=2.9
+		pass_time[index]=0.0
+		passing[index]=false
+		return
+	# Leave it out of range so the normal pool can try again as traffic clears.
+	vehicles[index].position=Vector3(-500,0,0)
+
 static func _left(direction: Vector3) -> Vector3:
 	return Vector3(direction.z,0,-direction.x)
 
@@ -178,16 +214,17 @@ func _drive(i: int, delta: float) -> void:
 	var body := vehicles[i]
 	var route := routes[i]
 	var end := route[targets[i]]
-	var start := route[posmod(targets[i]-1,4)]
+	var start := route[posmod(targets[i]-1,route.size())]
 	var heading := (end-start).normalized()
 	var side := _left(heading)
 	var remaining := (end-body.position).dot(heading)
+	var lakeside := route.size()>4
 	var city_signal := INF
-	if absf(heading.z)>0.5:
+	if not lakeside and absf(heading.z)>0.5:
 		for z in [-160.0,-80.0,0.0,80.0,160.0]:
 			var gap: float = (z-body.position.z)*heading.z
 			if gap > 5 and gap < remaining+1: city_signal = minf(city_signal,gap)
-	elif absf(end.z)<=160: city_signal = remaining
+	elif not lakeside and absf(end.z)<=160: city_signal = remaining
 	var green := Signals.permits(absf(heading.z)>0.5)
 	var gap_ahead := INF
 	var pass_clear := true
@@ -199,23 +236,23 @@ func _drive(i: int, delta: float) -> void:
 		if ahead>0 and absf(lateral-lanes[i])<2.25: gap_ahead=minf(gap_ahead,ahead)
 		if ahead>-13 and ahead<32 and absf(lateral-1.7)<2.4: pass_clear=false
 	# Use the travel lane's inner half for a short pass. Never cross the center line.
-	var can_pass := remaining>43 and city_signal>33 and pass_clear and pass_time[i]<3
+	var can_pass := not lakeside and remaining>43 and city_signal>33 and pass_clear and pass_time[i]<3
 	if not passing[i] and can_pass and gap_ahead>8 and gap_ahead<19 and i%3!=1:
 		passing[i]=true
 	elif passing[i] and (not can_pass or pass_time[i]>2.9):
 		passing[i]=false
 	pass_time[i] = pass_time[i]+delta if passing[i] else maxf(0,pass_time[i]-delta*0.5)
-	lanes[i] = move_toward(lanes[i],1.7 if passing[i] else 4.6,delta*1.8)
-	var next_heading := (route[(targets[i]+1)%4]-end).normalized()
+	lanes[i] = move_toward(lanes[i],1.7 if passing[i] else (2.9 if lakeside else 4.6),delta*1.8)
+	var next_heading := (route[(targets[i]+1)%route.size()]-end).normalized()
 	var destination := end + (side+_left(next_heading))*lanes[i]
 	if body.position.distance_squared_to(destination)<1.5:
-		targets[i]=(targets[i]+1)%4
+		targets[i]=(targets[i]+1)%route.size()
 		return
 	var motion := destination-body.position
 	if remaining>12:
 		motion = heading*12 + side*(lanes[i]-(body.position-start).dot(side))
 	var direction := motion.normalized()
-	var desired := 8.0 + i%4*1.6
+	var desired := (5.5 if lakeside else 8.0) + i%4*1.6
 	if remaining<16: desired=minf(desired,4.0)
 	if not green and city_signal > 5 and city_signal < 28:
 		desired=minf(desired,maxf(0,(city_signal-12)/1.4))

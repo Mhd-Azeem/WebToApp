@@ -9,19 +9,34 @@ const LINE := [
 	Vector3(420,10,350), Vector3(356,7,444), Vector3(294,4,542),
 	Vector3(234,0,617), Vector3(190,0,640), Vector3(154,0,640),
 ]
+const LAKE_CENTER := Vector2(675,-10)
+const LAKE_RADII := Vector2(24,28)
+const APPROACH_INDEX := 8
+const LAKESIDE := [
+	Vector3(612,22,-55), Vector3(650,22,-56), Vector3(691,22,-56),
+	Vector3(720,22,-39), Vector3(722,22,18), Vector3(698,22,43),
+	Vector3(651,22,43), Vector3(628,22,18), Vector3(632,22,-23),
+	Vector3(650,22,-56),
+]
 const DESTINATIONS := [
 	["Fort service station", Vector3(158,0,73)],
 	["Paddy village parking", Vector3(116,0,-637)],
 	["Highland lookout", Vector3(613,23,-168)],
 	["South junction service station", Vector3(159,0,634)],
 	["Coastal delivery lay-by", Vector3(-94,0,782)],
+	["Kandy Lakeside", Vector3(702,22,38)],
 ]
 
 static func nearest(point: Vector2) -> Vector2:
+	var main := _nearest_on(LINE,point)
+	var side := _nearest_on(LAKESIDE,point) if point.x>580 and absf(point.y)<140 else Vector2(INF,0)
+	return side if side.x<main.x else main
+
+static func _nearest_on(line: Array, point: Vector2) -> Vector2:
 	var best := Vector2(INF, 0)
-	for index in range(LINE.size() - 1):
-		var a: Vector3 = LINE[index]
-		var b: Vector3 = LINE[index+1]
+	for index in range(line.size() - 1):
+		var a: Vector3 = line[index]
+		var b: Vector3 = line[index+1]
 		var start := Vector2(a.x,a.z)
 		var direction := Vector2(b.x,b.z) - start
 		var t := clampf((point - start).dot(direction) / direction.length_squared(), 0, 1)
@@ -54,6 +69,7 @@ func _ready() -> void:
 			_beam(a+Vector3.UP*5.8,b+Vector3.UP*5.8,18.0,1.2,stone,true)
 		if i==11:
 			G.box(self,(a+b)*0.5-Vector3.UP*7,Vector3(4,14,4),stone,true)
+	_build_lakeside(asphalt,marking,stone)
 	for i in range(DESTINATIONS.size()):
 		var destination: Array = DESTINATIONS[i]
 		var point: Vector3 = destination[1]
@@ -62,8 +78,43 @@ func _ready() -> void:
 		var marker := G.box(self,point+Vector3.UP*0.07,Vector3(2.8,0.03,6),marking)
 		marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-func _normal(index: int) -> Vector3:
-	var direction: Vector3 = LINE[mini(index+1, LINE.size()-1)] - LINE[maxi(0,index-1)]
+func _build_lakeside(asphalt: Material, marking: Material, stone: Material) -> void:
+	var lake := MeshInstance3D.new()
+	var water := CylinderMesh.new()
+	water.top_radius=1.0
+	water.bottom_radius=1.0
+	water.height=0.12
+	water.radial_segments=48
+	water.rings=1
+	lake.mesh=water
+	var water_surface := G.material("",Color("#376c6a")).duplicate() as StandardMaterial3D
+	water_surface.roughness=0.29
+	lake.material_override=water_surface
+	lake.position=Vector3(LAKE_CENTER.x,21.23,LAKE_CENTER.y)
+	lake.scale=Vector3(LAKE_RADII.x,1,LAKE_RADII.y)
+	add_child(lake)
+	for i in range(LAKESIDE.size()-1):
+		var a: Vector3=LAKESIDE[i]
+		var b: Vector3=LAKESIDE[i+1]
+		var direction := (b-a).normalized()
+		var side := Vector3(direction.z,0,-direction.x)
+		_ribbon(a,b,_normal(i,LAKESIDE),_normal(i+1,LAKESIDE),5.7,asphalt)
+		for offset in range(7,int(a.distance_to(b))-3,9):
+			var center := a+direction*offset+Vector3.UP*0.026
+			_beam(center-direction*1.5,center+direction*1.5,0.11,0.02,marking)
+		if i>0:
+			var edge_a := a+side*6.3+Vector3.UP*0.07
+			var edge_b := b+side*6.3+Vector3.UP*0.07
+			_beam(edge_a,edge_b,1.1,0.15,stone,true)
+	for i in range(24):
+		var start := float(i)*TAU/24.0
+		var finish := float(i+1)*TAU/24.0
+		var a := Vector3(LAKE_CENTER.x+cos(start)*(LAKE_RADII.x+0.8),22.08,LAKE_CENTER.y+sin(start)*(LAKE_RADII.y+0.8))
+		var b := Vector3(LAKE_CENTER.x+cos(finish)*(LAKE_RADII.x+0.8),22.08,LAKE_CENTER.y+sin(finish)*(LAKE_RADII.y+0.8))
+		_beam(a,b,0.42,0.65,stone,true)
+
+func _normal(index: int, line := LINE) -> Vector3:
+	var direction: Vector3 = line[mini(index+1, line.size()-1)] - line[maxi(0,index-1)]
 	return Vector3(direction.z,0,-direction.x).normalized()
 
 func _beam(a: Vector3,b: Vector3,width: float,height: float,material: Material,solid := false) -> void:
