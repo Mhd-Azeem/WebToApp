@@ -3,6 +3,7 @@ extends Node3D
 const MODELS := ["res://assets/humans/male.glb", "res://assets/humans/female.glb"]
 const Clothing = preload("res://scripts/people/clothing.gdshader")
 const HAIR := ["Hair_SimpleParted","Hair_Buzzed","Hair_Long","Hair_Buns"]
+static var dressed_mesh_cache: Dictionary[int, ArrayMesh] = {}
 static var eye_mesh_cache: Dictionary[int, ArrayMesh] = {}
 var animations: AnimationPlayer
 var eyes: MeshInstance3D
@@ -22,6 +23,9 @@ func dress(model_index: int, tint := Color.WHITE, hairstyle := -1) -> void:
 	for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 		if mesh.name.to_lower().contains("superhero"):
 			var original := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+			if not dressed_mesh_cache.has(model_index):
+				dressed_mesh_cache[model_index]=_tailored_mesh(mesh.mesh as ArrayMesh)
+			mesh.mesh=dressed_mesh_cache[model_index]
 			var material := ShaderMaterial.new()
 			material.shader=Clothing
 			material.set_shader_parameter("body_atlas",original.albedo_texture)
@@ -35,6 +39,30 @@ func dress(model_index: int, tint := Color.WHITE, hairstyle := -1) -> void:
 			animations.get_animation(animation_name).loop_mode=Animation.LOOP_LINEAR
 	_add_hair(model,model_index,hairstyle)
 	play(previous if not previous.is_empty() else "Idle",0)
+
+func _tailored_mesh(source: ArrayMesh) -> ArrayMesh:
+	var arrays := source.surface_get_arrays(0)
+	var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array=arrays[Mesh.ARRAY_NORMAL]
+	var cut := PackedVector2Array()
+	cut.resize(vertices.size())
+	for i in range(vertices.size()):
+		var point := vertices[i]
+		cut[i]=Vector2(point.x,point.y)
+		var width := absf(point.x)
+		var shirt := smoothstep(0.91,0.99,point.y)*(1.0-smoothstep(1.46,1.53,point.y))
+		shirt *= 1.0-smoothstep(0.39,0.44,width)
+		var denim := smoothstep(0.09,0.20,point.y)*(1.0-smoothstep(0.94,1.01,point.y))
+		var hem := 1.0-smoothstep(0.0,0.042,absf(point.y-0.98))
+		vertices[i]=point+normals[i]*(shirt*(0.019+0.009*hem)+denim*0.016)
+	arrays[Mesh.ARRAY_VERTEX]=vertices
+	arrays[Mesh.ARRAY_TEX_UV2]=cut
+	for channel in range(Mesh.ARRAY_CUSTOM0,Mesh.ARRAY_CUSTOM3+1): arrays[channel]=null
+	var tailored := ArrayMesh.new()
+	tailored.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],{},
+		source.surface_get_format(0)&Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+	tailored.surface_set_material(0,source.surface_get_material(0))
+	return tailored
 
 func _add_hair(model: Node3D, model_index: int, hairstyle: int) -> void:
 	var bone: Skeleton3D=model.find_children("*","Skeleton3D",true,false).front()

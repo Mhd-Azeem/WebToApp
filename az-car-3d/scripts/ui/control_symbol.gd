@@ -13,9 +13,38 @@ func _draw() -> void:
 	var c := extent*0.5
 	var scale_factor := minf(extent.x,extent.y)/96.0
 	draw_set_transform(c,0,Vector2.ONE*scale_factor)
-	draw_circle(Vector2.ZERO,43,Color(0.035,0.075,0.11,0.82))
+	draw_circle(Vector2.ZERO,43,Color(0.10,0.34,0.39,0.93) if active else Color(0.035,0.075,0.11,0.78))
 	draw_arc(Vector2.ZERO,42,0,TAU,48,Color(0.35,0.77,0.85) if active else Color(0.45,0.56,0.63,0.70),2,true)
 	match kind:
+		"interact":
+			draw_rect(Rect2(-21,-16,42,28),INK,false,3)
+			line(Vector2(-10,13),Vector2(-15,22))
+			line(Vector2(-15,22),Vector2(-2,13))
+			for x in [-10,0,10]: draw_circle(Vector2(x,-2),2.2,INK)
+		"jump":
+			line(Vector2(0,16),Vector2(0,-20),5)
+			line(Vector2(-13,-7),Vector2(0,-20),5)
+			line(Vector2(0,-20),Vector2(13,-7),5)
+			line(Vector2(-17,22),Vector2(17,22))
+		"crouch":
+			draw_circle(Vector2(10,-13),5,INK)
+			draw_polyline(PackedVector2Array([Vector2(8,-5),Vector2(-10,2),Vector2(4,8),Vector2(0,21),Vector2(16,21)]),INK,4,true)
+			line(Vector2(-6,0),Vector2(14,4),4)
+		"sprint":
+			for x in [-11,4]:
+				line(Vector2(x,-18),Vector2(x+14,0),5)
+				line(Vector2(x+14,0),Vector2(x,18),5)
+		"door":
+			line(Vector2(-18,19),Vector2(-18,-19))
+			line(Vector2(-18,-19),Vector2(5,-24))
+			line(Vector2(5,-24),Vector2(5,24))
+			line(Vector2(5,24),Vector2(-18,19))
+			line(Vector2(11,0),Vector2(25,0))
+			line(Vector2(19,-6),Vector2(25,0))
+			line(Vector2(19,6),Vector2(25,0))
+		"passenger":
+			draw_circle(Vector2(0,-14),8,INK,false,3,true)
+			draw_arc(Vector2(0,21),17,PI,TAU,20,INK,4,true)
 		"handbrake":
 			draw_circle(Vector2.ZERO,21,INK,false,3,true)
 			line(Vector2(-28,-16),Vector2(-28,16),3)

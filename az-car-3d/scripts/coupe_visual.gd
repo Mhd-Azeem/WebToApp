@@ -71,6 +71,9 @@ static func build(parent: Node3D, color: Color,kind := "sedan") -> Node3D:
 	# Original performance-coupe geometry: long sculpted hood, sloped glass,
 	# broad haunches, rear diffuser, spoiler, split grille and detailed alloy wheels.
 	var paint := G.material("",color)
+	paint.clearcoat_enabled=true
+	paint.clearcoat=0.56
+	paint.clearcoat_roughness=0.25
 	visual.set_meta("paint_material",paint)
 	paint.metallic=0.65
 	paint.roughness=0.25
@@ -111,9 +114,18 @@ static func build(parent: Node3D, color: Color,kind := "sedan") -> Node3D:
 		for side in [-1,1]:
 			G.box(visual,Vector3(side*0.75,1.4,-2.14),Vector3(0.10,0.40,0.04),G.material("",Color(0.7,0.025,0.03)))
 	if kind=="bus": visual.scale=Vector3(1.15,1.10,1.45)
+	var panel_gap := G.material("",Color("#303638"))
+	var bumper_mesh := G.material("",Color("#363e41"))
+	var lamp_glass := G.material("",Color("#859eaa"))
+	lamp_glass.roughness=0.19
+	lamp_glass.metallic=0.25
 	var rubber := G.material("", Color("#23272b"))
 	var reflector := G.material("", Color("#9c2730"))
 	for side in [-1.0, 1.0]:
+		G.box(visual,Vector3(side*0.986,0.78,0.56),Vector3(0.023,0.31,0.027),panel_gap)
+		G.box(visual,Vector3(side*0.984,0.76,-0.83),Vector3(0.023,0.24,0.028),panel_gap)
+		G.box(visual,Vector3(side*0.84,0.724,2.154),Vector3(0.17,0.07,0.055),bumper_mesh)
+		G.box(visual,Vector3(side*0.66,0.793,2.181),Vector3(0.33,0.037,0.027),lamp_glass)
 		# The body surface still carries the silhouette; these parts follow its edges.
 		G.box(visual, Vector3(side * 0.89, 0.97, -0.43), Vector3(0.035, 0.035, 0.37), chrome)
 		G.box(visual, Vector3(side * 0.88, 0.68, -0.75), Vector3(0.04, 0.32, 0.03), rubber)

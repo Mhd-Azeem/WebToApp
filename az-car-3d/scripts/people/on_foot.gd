@@ -50,37 +50,54 @@ func setup(ui: CanvasLayer, vehicle: VehicleBody3D, view: Camera3D) -> void:
 	prompt.position=Vector2(20,24)
 	prompt.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	layer.add_child(prompt)
-	_button("Walk / enter",Vector2(1080,376),func(): toggle(false))
-	_button("Passenger",Vector2(1080,438),func(): toggle(true))
-	_button("Interact",Vector2(1080,500),func(): interact_requested.emit())
-	_button("Jump",Vector2(1135,562),func(): person.jump=true)
-	_button("Crouch",Vector2(1028,562),func(): crouch=not crouch)
-	var sprint_button := _button("Sprint",Vector2(1080,622),func(): sprint=true)
+	_button("Exit / Enter","door",Vector2(1196,356),func(): toggle(false))
+	_button("Passenger","passenger",Vector2(1092,356),func(): toggle(true))
+	_button("Interact","interact",Vector2(1092,452),func(): interact_requested.emit())
+	_button("Jump","jump",Vector2(1194,524),func(): person.jump=true)
+	_button("Crouch","crouch",Vector2(992,524),func(): crouch=not crouch)
+	var sprint_button := _button("Sprint","sprint",Vector2(1092,608),func(): sprint=true)
 	sprint_button.released.connect(func(): sprint=false)
 
-func _button(label: String, point: Vector2, callback: Callable) -> TouchScreenButton:
+func _button(label: String, icon: String, point: Vector2, callback: Callable) -> TouchScreenButton:
 	var button := TouchScreenButton.new()
-	var area := RectangleShape2D.new()
-	area.size=Vector2(130,49)
+	var area := CircleShape2D.new()
+	area.radius=38.0
 	button.shape=area
-	button.shape_centered=false
+	button.shape_centered=true
 	button.position=point
 	button.set_meta("base_position",point)
-	var face := Label.new()
-	face.position=-area.size/2
-	face.size=area.size
-	face.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	face.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-	face.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var backing := StyleBoxFlat.new()
-	backing.bg_color=Color(0.06,0.09,0.12,0.83)
-	backing.set_corner_radius_all(10)
-	face.add_theme_stylebox_override("normal",backing)
-	face.text=label
-	button.add_child(face)
+	var graphic := preload("res://scripts/ui/control_symbol.gd").new()
+	graphic.position=Vector2(-38,-38)
+	graphic.extent=Vector2(76,76)
+	graphic.kind=icon
+	button.add_child(graphic)
+	var caption := Label.new()
+	caption.position=Vector2(-50,34)
+	caption.size=Vector2(100,19)
+	caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	caption.add_theme_font_size_override("font_size",13)
+	caption.add_theme_color_override("font_outline_color",Color(0.02,0.05,0.07,0.95))
+	caption.add_theme_constant_override("outline_size",5)
+	caption.text=label
+	button.add_child(caption)
 	layer.add_child(button)
 	button.pressed.connect(func():
-		if enabled and not busy: callback.call())
+		if not enabled or busy: return
+		graphic.active=true
+		graphic.scale=Vector2.ONE*0.90
+		graphic.position=Vector2(-34.2,-34.2)
+		if OS.has_feature("android"): Input.vibrate_handheld(12)
+		callback.call())
+	button.released.connect(func():
+		graphic.active=false
+		graphic.scale=Vector2.ONE
+		graphic.position=Vector2(-38,-38))
+	button.visibility_changed.connect(func():
+		if not button.visible:
+			graphic.active=false
+			graphic.scale=Vector2.ONE
+			graphic.position=Vector2(-38,-38))
 	buttons.append(button)
 	return button
 
@@ -229,7 +246,7 @@ func update(delta: float, mobile: bool) -> void:
 	joystick.visible=mobile and enabled and walking and not busy
 	joystick.enabled=joystick.visible
 	prompt.visible=(walking or not driving()) and enabled
-	prompt.text=("T · Exit passenger seat" if not walking else ("T · Driver | Shift+T · Passenger | G · Interact" if near_car else "On foot · G to interact")) if notice.is_empty() else notice
+	prompt.text=("Exit passenger seat" if not walking else "On foot") if mobile and notice.is_empty() else ("T · Exit passenger seat" if not walking else ("T · Driver | Shift+T · Passenger | G · Interact" if near_car else "On foot · G to interact")) if notice.is_empty() else notice
 	if not walking:
 		if person.visible:
 			person.global_position=car.to_global(seat)

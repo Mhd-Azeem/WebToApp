@@ -4,6 +4,8 @@ const HumanModel = preload("res://scripts/people/human_model.gd")
 const Signals = preload("res://scripts/traffic_signal.gd")
 const LIMITS := [2,5,9,15]
 const Region = preload("res://scripts/regional_road.gd")
+const DATE_PARTNER := 0
+const DATE_DISTANCE := 180.0
 const PEOPLE := [
 	["Nirmala","shopkeeper","The tea shop is on the corner near the crossing.",Color(1.0,0.97,0.88),0.95],
 	["Arun","commuter","Head north along this street for the hill road.",Color(0.76,0.64,0.54),1.0],
@@ -35,6 +37,10 @@ var active_index := -1
 var rider := -1
 var mobility: Node
 var relationships := ConfigFile.new()
+var date_distance := 0.0
+var date_active := false
+var date_action: Button
+var partner_action: Button
 var population_center := Vector2i(999,999)
 
 func setup(layer: CanvasLayer, vehicle: VehicleBody3D) -> void:
@@ -51,12 +57,14 @@ func setup(layer: CanvasLayer, vehicle: VehicleBody3D) -> void:
 	dialogue.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	dialogue.custom_minimum_size=Vector2(380,68)
 	contents.add_child(dialogue)
-	for title in ["Greet","Ask for directions","Talk","Invite as passenger","Close"]:
+	for title in ["Greet","Ask for directions","Talk","Invite as passenger","Invite on a date","Ask to be partners","Close"]:
 		var button := Button.new()
 		button.text=title
 		button.custom_minimum_size.y=42
 		button.pressed.connect(func(): respond(title))
 		contents.add_child(button)
+		if title=="Invite on a date": date_action=button
+		if title=="Ask to be partners": partner_action=button
 	panel.hide()
 
 func _add_actor(index: int) -> void:
@@ -141,6 +149,8 @@ func _refresh() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(focus): return
+	if date_active and rider==DATE_PARTNER and mobility.driving() and car.wheel_physics.grounded:
+		date_distance+=absf(car.signed_speed)*delta
 	area_tick+=delta
 	if area_tick>=0.45:
 		area_tick=0
@@ -217,12 +227,18 @@ func nearby() -> int:
 func interact() -> bool:
 	var i := nearby()
 	if i<0: return false
+	var stage := int(relationships.get_value("relationship","stage",0))
+	date_action.visible=i==DATE_PARTNER
+	date_action.text="Go for a drive together" if stage==2 else "Invite on a date"
+	partner_action.visible=i==DATE_PARTNER and stage==1
 	if car.horn>0.0:
+		date_action.hide()
+		partner_action.hide()
 		dialogue.text="They step away from the noise."
 		panel.show()
 		return true
 	active_index=i
-	dialogue.text="%s · %s" % [PEOPLE[i][0],PEOPLE[i][1]]
+	dialogue.text="%s · %s" % [PEOPLE[i][0],"Your girlfriend" if i==DATE_PARTNER and stage==2 else PEOPLE[i][1]]
 	panel.show()
 	return true
 
@@ -234,6 +250,24 @@ func respond(action: String) -> void:
 	if active_index<0: return
 	var person: Array=PEOPLE[active_index]
 	var points := int(relationships.get_value("friendship",person[0],0))
+	if action=="Invite on a date" and active_index==DATE_PARTNER:
+		if points<3:
+			dialogue.text="%s: Let's get to know each other first." % person[0]
+		else:
+			_invite(points)
+			if rider==DATE_PARTNER:
+				date_active=true
+				date_distance=0.0
+				dialogue.text="%s: Let's go for a drive. Park and walk around to my door when we're done." % person[0]
+		return
+	if action=="Ask to be partners" and active_index==DATE_PARTNER:
+		if int(relationships.get_value("relationship","stage",0))==1:
+			relationships.set_value("relationship","stage",2)
+			relationships.save("user://az_pedestrians.cfg")
+			dialogue.text="%s: I'd like that. Let's keep making time for each other." % person[0]
+			partner_action.hide()
+			date_action.text="Go for a drive together"
+		return
 	if action=="Invite as passenger":
 		_invite(points)
 		return
@@ -278,6 +312,12 @@ func drop_passenger() -> bool:
 	actor.body.global_position=point
 	actor.body.collision_layer=8
 	actor.model.play("Idle_Loop")
+	if date_active:
+		if date_distance>=DATE_DISTANCE and int(relationships.get_value("relationship","stage",0))==0:
+			relationships.set_value("relationship","stage",1)
+			relationships.save("user://az_pedestrians.cfg")
+			mobility.notice="Date complete. Talk to Nirmala when you're ready."
+		date_active=false
 	rider=-1
 	mobility.passenger_occupied=false
 	return true

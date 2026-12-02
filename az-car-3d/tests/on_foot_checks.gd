@@ -23,6 +23,15 @@ func run() -> void:
 	await mobility.toggle(false)
 	check(mobility.walking and mobility.person.live and not scene.car.controls_enabled,"Safe exit activates the walking body")
 	check(scene.landscape.player==mobility.person and scene.rear_view.suspended,"Terrain follows the pedestrian and reverse camera suspends")
+	scene.desktop_mode=false
+	await process_frame
+	for button: TouchScreenButton in mobility.buttons:
+		check(button.shape is CircleShape2D and button.shape_centered,"Action uses a centered circular touch target")
+	var body_meshes: Array[Node]=mobility.person.model.find_children("*","MeshInstance3D",true,false)
+	var tailored: Array[Node]=body_meshes.filter(func(mesh: MeshInstance3D):
+		return mesh.get_surface_override_material(0) is ShaderMaterial)
+	check(tailored.size()==1 and tailored[0].mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]!=null,
+		"Player body carries rest-space wardrobe geometry through the skin")
 	var person = mobility.person
 	check(person.model.animations.has_animation("Sprint") and person.model.animations.has_animation("Sitting_Exit"),"Textured rig imports locomotion and seat clips")
 	person.model.dress(1,Color.WHITE,3)
