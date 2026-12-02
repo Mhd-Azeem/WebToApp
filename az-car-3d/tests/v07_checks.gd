@@ -69,6 +69,12 @@ func run() -> void:
 	check(scene.car.garage_kind=="hatchback" and scene.car.drive_multiplier<1.0,"Garage changes model and driving profile")
 	scene.gameplay._switch_vehicle(2)
 	check(scene.car.garage_kind=="suv" and scene.car.mass>scene.car.transmission.config.mass_kg,"SUV has a heavier driving profile")
+	check(scene.car.body_hull.size.y>1.2 and scene.car.center_of_mass.y>scene.car.transmission.config.center_of_mass.y,
+		"SUV garage setup updates the physical hull and center of mass")
+	for landmark in ["PaddyVillageMarket","CoastalCargoOffice","HighlandProduceStore"]:
+		check(scene.city.has_node(landmark) and scene.city.get_node(landmark).get_child_count()>0,
+			"Existing regional route has roadside landmark " + landmark)
+
 	scene.gameplay._switch_vehicle(0)
 	scene.interior.set_headlights(true)
 	check(scene.interior.lamps[0].visible,"Headlamp control changes actual light output")

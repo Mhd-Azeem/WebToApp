@@ -1,4 +1,7 @@
 extends Node3D
+const CHASE_OFFSET := Vector3(0,4.1,-8.5)
+const CHASE_TARGET := Vector3(0,1.2,0)
+
 const G = preload("res://scripts/geometry.gd")
 var landscape: Node3D
 var car: VehicleBody3D
@@ -106,6 +109,8 @@ func _ready() -> void:
 	camera.fov=68
 	add_child(camera)
 	camera.current=true
+	camera.global_position=car.to_global(CHASE_OFFSET)
+	camera.look_at(car.global_position+CHASE_TARGET)
 	interior=Node3D.new()
 	interior.set_script(preload("res://scripts/cockpit.gd"))
 	interior.vehicle=car
@@ -462,8 +467,8 @@ func _process(delta: float) -> void:
 	else:
 		camera.cull_mask=7
 		car.visual.visible=true
-		var desired := car.to_global(Vector3(0,4.1,-8.5).rotated(Vector3.UP,orbit_angle if camera_mode==3 else 0.0))
-		var target := car.global_position+Vector3(0,1.2,0)
+		var desired := car.to_global(CHASE_OFFSET.rotated(Vector3.UP,orbit_angle if camera_mode==3 else 0.0))
+		var target := car.global_position+CHASE_TARGET
 		if not camera_changed and camera_initialized:
 			desired=camera.global_position.lerp(desired,1.0-exp(-delta*7.0))
 		var query := PhysicsRayQueryParameters3D.create(target,desired)

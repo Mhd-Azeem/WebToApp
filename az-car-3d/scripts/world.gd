@@ -100,8 +100,42 @@ South coastal road",Vector3(96,5,181),25).rotation.y=PI
 	_batch_geometry(landscape)
 	_batch_geometry(extension)
 	landmark_count = 4
+	_regional_places(landscape)
 	_urban_details()
 	_batch_geometry()
+
+func _regional_places(landscape: Node3D) -> void:
+	# These sites sit beside existing routes and never extend into a driving lane.
+	var sites := [
+		["Paddy Village Market", Vector3(117.0,0.0,-663.0), Color("#a15f43"), 0.0],
+		["Coastal Cargo Office", Vector3(-74.0,0.0,782.0), Color("#416568"), -PI/2.0],
+		["Highland Produce Store", Vector3(137.0,0.0,606.0), Color("#777c4e"), PI/2.0],
+	]
+	var stone := G.material("concrete",Color("#c4bca9"))
+	var wall := G.material("plaster",Color("#ddd0b4"))
+	var timber := G.material("",Color("#423e35"))
+	var metal := G.material("",Color("#777878"))
+	for site in sites:
+		var place := Node3D.new()
+		place.name=String(site[0]).replace(" ","")
+		place.position=site[1]
+		place.position.y=maxf(0.0,landscape.height_at(place.position.x,place.position.z)+0.06)
+		place.rotation.y=site[3]
+		add_child(place)
+		var roof := G.material("tiles",site[2])
+		G.box(place,Vector3(0,-0.18,1.0),Vector3(13.4,0.52,10.0),stone,true)
+		G.box(place,Vector3(0,1.73,0),Vector3(10.8,3.3,5.0),wall,true)
+		G.box(place,Vector3(0,3.48,0),Vector3(11.35,0.24,5.65),roof)
+		G.box(place,Vector3(0,2.72,3.2),Vector3(11.0,0.16,2.0),roof)
+		for x in [-4.85,4.85]:
+			G.box(place,Vector3(x,1.42,4.03),Vector3(0.13,2.65,0.13),timber,true)
+		for x in [-3.45,0.0,3.45]:
+			G.box(place,Vector3(x,1.34,2.54),Vector3(2.65,2.34,0.13),timber)
+			G.box(place,Vector3(x,1.36,2.62),Vector3(2.40,2.11,0.05),metal)
+		var sign := G.label(place,site[0],Vector3(0,3.03,2.59),36)
+		sign.pixel_size=0.012
+		_batch_geometry(place)
+		landmark_count+=1
 
 func _urban_details() -> void:
 	var metal := G.material("",Color(0.13,0.17,0.19))

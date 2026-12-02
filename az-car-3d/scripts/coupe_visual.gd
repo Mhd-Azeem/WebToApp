@@ -154,9 +154,17 @@ static func build(parent: Node3D, color: Color,kind := "sedan") -> Node3D:
 	plate.pixel_size=0.006
 	plate.rotation.y=PI
 	plate.modulate=Color(0.05,0.08,0.11)
-	# Rear boot lip / modest wing, two supports.
-	G.box(visual,Vector3(0,1.10,-1.87),Vector3(1.76,0.06,0.30),paint)
-	for x in [-0.55,0.55]: G.box(visual,Vector3(x,1.02,-1.87),Vector3(0.06,0.15,0.12),trim)
+	match kind:
+		"suv":
+			for side in [-1.0,1.0]:
+				G.box(visual,Vector3(side*0.58,height+0.10,-0.74),Vector3(0.07,0.10,1.80),trim)
+				G.box(visual,Vector3(side*0.98,0.59,-0.20),Vector3(0.13,0.17,2.62),trim)
+			G.box(visual,Vector3(0,0.49,-2.19),Vector3(1.38,0.13,0.20),chrome)
+		"hatchback":
+			G.box(visual,Vector3(0,height-0.04,rear-0.09),Vector3(1.32,0.06,0.22),paint)
+		"sedan":
+			G.box(visual,Vector3(0,1.10,-1.87),Vector3(1.76,0.06,0.30),paint)
+			for x in [-0.55,0.55]: G.box(visual,Vector3(x,1.02,-1.87),Vector3(0.06,0.15,0.12),trim)
 	# VehicleBody3D forward is local +Z. Driver sits on local -X (right).
 	G.box(visual,Vector3(-0.42,1.15,0.6),Vector3(0.28,0.08,0.28),G.material("",Color(0.05,0.05,0.05)))
 

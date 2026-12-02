@@ -44,6 +44,13 @@ func run() -> void:
 	person.jump=true
 	for i in range(12): await physics_frame
 	check(person.position.y>height+0.20,"Jump rises above the ground")
+	person.position+=Vector3.UP*4.0
+	person.velocity=Vector3.DOWN*12.0
+	for frame in range(40):
+		await physics_frame
+		if person.stagger_left>0.0: break
+	check(person.stagger_left>0.0 and person.is_on_floor(),"A hard landing activates the grounded recovery window")
+
 	person.position=scene.car.to_global(Vector3(-1.65,0.1,0.22))
 	await mobility.toggle(true)
 	check(not mobility.walking and not mobility.driving() and not scene.car.controls_enabled,"Passenger seat suppresses driver input")

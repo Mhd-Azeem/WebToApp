@@ -19,6 +19,11 @@ var clutch_pedal := 0.0
 var signed_speed := 0.0
 var wheels: Array[VehicleWheel3D] = []
 var visual: Node3D
+var body_hull := BoxShape3D.new()
+var body_shape := CollisionShape3D.new()
+const GARAGE_HULLS := [Vector3(1.78,0.90,4.00),Vector3(1.76,0.98,3.94),Vector3(1.86,1.28,4.10)]
+const GARAGE_MASS := [1.0,0.86,1.16]
+const GARAGE_COM_HEIGHT := [0.0,0.04,0.18]
 var garage_kind := "sedan"
 var drive_multiplier := 1.0
 var paint_material: StandardMaterial3D
@@ -51,12 +56,10 @@ func _ready() -> void:
 	angular_damp=0.8
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = transmission.config.center_of_mass
-	var shape := CollisionShape3D.new()
-	var hull := BoxShape3D.new()
-	hull.size=Vector3(1.78,0.9,4.0)
-	shape.shape=hull
-	shape.position.y=0.8
-	add_child(shape)
+	body_hull.size=GARAGE_HULLS[0]
+	body_shape.shape=body_hull
+	body_shape.position.y=0.8
+	add_child(body_shape)
 	visual = Coupe.build(self,Color(0.19,0.25,0.30))
 	for side in [-1.0,1.0]:
 		for axle in [-1.0,1.0]:
@@ -131,8 +134,17 @@ func apply_garage_vehicle(kind: String, index: int) -> void:
 		garage_kind=kind
 		paint_material=null
 		for mesh in visual.find_children("*","GeometryInstance3D",true,false): mesh.layers=4
-	mass=transmission.config.mass_kg * [1.0,0.86,1.16][index]
+	var config = transmission.config
+	var mass_scale: float=GARAGE_MASS[index]
+	mass=config.mass_kg*mass_scale
+	body_hull.size=GARAGE_HULLS[index]
+	body_shape.position.y=0.35+body_hull.size.y*0.5
+	center_of_mass=config.center_of_mass+Vector3.UP*float(GARAGE_COM_HEIGHT[index])
 	drive_multiplier=[1.0,0.70,0.90][index]
+	for wheel in wheels:
+		wheel.suspension_stiffness=config.suspension_stiffness*mass_scale
+		wheel.suspension_max_force=config.suspension_max_force_n*mass_scale
+		wheel.wheel_roll_influence=[0.12,0.15,0.19][index]
 
 func apply_appearance(paint: Color, rims: Color) -> void:
 	if paint_material==null:
