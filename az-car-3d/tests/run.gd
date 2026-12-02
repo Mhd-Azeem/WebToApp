@@ -15,7 +15,6 @@ func world_test() -> void:
 	scene.desktop_mode=false
 	for pedal in scene.pedals.values(): pedal.visible=true
 	for button in scene.touch_buttons: button.visible=true
-	scene.car.transmission.mode=T.Mode.MANUAL
 	await physics_frame
 	await physics_frame
 	check(scene.traffic.enabled,"Traffic enabled on a fresh install")
@@ -29,92 +28,42 @@ func world_test() -> void:
 	scene.settings.traffic_toggle.button_pressed=false
 	check(scene.car.wheels.size()==4,"Four physics wheels")
 	check(scene.car.global_position.x<0,"Car facing -Z starts on driver-left lane (-X)")
-	check(scene.shifter.position.y<560 and scene.shifter.position.x>990,"Shifter fixed above brake")
-	check(not scene.shifter.begin(Vector2.ZERO,4),"H shifter requires clutch")
-	# Native multitouch: three pedals/steering held independently.
-	for pos in [Vector2(1170,610),Vector2(70,600),Vector2(127,490)]:
+	check(scene.car.transmission.mode==T.Mode.AUTOMATIC and scene.car.transmission.selector=="P", "Fresh start is automatic")
+	check(not scene.pedals.has("clutch"),"Clutch pedal is absent")
+	for button in scene.touch_buttons:
+		var id: String=button.get_meta("id")
+		check(id not in ["mode","autoP","autoR","autoN","autoD"],"No transmission selector controls")
+
+	# Native multitouch: gas, steering, and brake each keep their own touch.
+	for finger in [1,2,3]:
 		var touch := InputEventScreenTouch.new()
-		touch.index=2 if pos.y<550 else (1 if pos.x<200 else 3)
-		touch.position=pos
+		touch.index=finger
+		touch.position=[Vector2(70,600),Vector2(1170,610),Vector2(1040,610)][finger-1]
 		touch.pressed=true
 		root.push_input(touch,true)
 	await process_frame
-	check(scene.car.gas==0.25 and scene.car.turn==1 and scene.car.clutch_pedal==1,"Simultaneous native touches")
-	var pedal_drag := InputEventScreenDrag.new()
-	pedal_drag.index=3
-	pedal_drag.position=Vector2(1170,578)
-	root.push_input(pedal_drag,true)
-	check(absf(scene.car.gas-0.5)<0.01 and scene.car.clutch_pedal==1,"Progressive gas drag independently reaches 50 percent")
-	pedal_drag.position=Vector2(1170,610)
-	root.push_input(pedal_drag,true)
-	var brake_touch := InputEventScreenTouch.new()
-	brake_touch.index=5
-	brake_touch.position=Vector2(1040,610)
-	brake_touch.pressed=true
-	root.push_input(brake_touch,true)
-	pedal_drag.index=5
-	pedal_drag.position=Vector2(1040,682)
-	root.push_input(pedal_drag,true)
-	check(absf(scene.car.pedal_brake-0.25)<0.01 and scene.car.gas==0.25,"Analog brake at 25 percent with gas held")
-	brake_touch.pressed=false
-	root.push_input(brake_touch,true)
-	pedal_drag.index=2
-	pedal_drag.position=Vector2(127,538)
-	root.push_input(pedal_drag,true)
-	check(absf(scene.car.clutch_pedal-0.5)<0.01,"Analog clutch reaches bite range")
-	pedal_drag.position=Vector2(127,490)
-	root.push_input(pedal_drag,true)
-	var release := InputEventScreenTouch.new()
-	release.index=1
-	release.position=Vector2(70,600)
-	release.pressed=false
-	root.push_input(release,true)
-	await process_frame
-	check(scene.car.turn==0 and scene.car.gas==0.25,"Releasing steer keeps gas held")
-	# Keep gas and clutch held while a fourth independent finger moves the lever.
-	for i in range(24): await physics_frame
-	var h = scene.shifter
-	var gear_touch := InputEventScreenTouch.new()
-	gear_touch.index=4
-	gear_touch.pressed=true
-	gear_touch.position=h.position
-	root.push_input(gear_touch,true)
-	check(h.finger==4,"H lever owns its touch independently")
+	check(scene.car.gas==0.25 and scene.car.turn==1 and scene.car.pedal_brake==1,"Simultaneous touch steering, gas, and brake")
 	var drag := InputEventScreenDrag.new()
-	drag.index=4
-	drag.position=h.position+Vector2(-52,-44)
+	drag.index=2
+	drag.position=Vector2(1170,578)
 	root.push_input(drag,true)
-	check(scene.car.transmission.gear==1,"Dragging left-up engages first")
-	check(scene.car.gas==0.25 and scene.car.clutch_pedal==1,"Pedals remain held while shifting")
-	# Sideways hopping across occupied vertical slots is impossible.
-	h.drag_to(Vector2(52,-44))
-	check(scene.car.transmission.gear==1 and h.knob.x==-52,"Must leave vertical slot through neutral")
-	for gear in [2,3,4,5,-1]:
-		h.drag_to(Vector2(h.knob.x,0))
-		check(scene.car.transmission.gear==0,"Cross gate disconnects drive")
-		h.drag_to(h.gear_position(gear))
-		check(scene.car.transmission.gear==gear,"Reference H pattern gear "+str(gear))
-	h.drag_to(Vector2(52,0))
-	scene.car.signed_speed=3
-	h.drag_to(Vector2(52,44))
-	check(scene.car.transmission.gear==0,"Moving reverse rejected by draggable lever")
-	scene.car.signed_speed=0
-	gear_touch.pressed=false
-	root.push_input(gear_touch,true)
-	check(h.finger==-1 and h.knob==Vector2.ZERO,"Release snaps to actual neutral")
-	print("H-pattern / multitouch checks: ","PASS" if failures==0 else "FAIL")
-	for index in [2,3]:
-		release=InputEventScreenTouch.new()
-		release.index=index
+	check(absf(scene.car.gas-0.5)<0.01 and scene.car.pedal_brake==1,"Gas drag reaches 50 percent independently")
+	drag.index=3
+	drag.position=Vector2(1040,682)
+	root.push_input(drag,true)
+	check(absf(scene.car.pedal_brake-0.25)<0.01 and scene.car.gas==0.5,"Brake drag eases off independently")
+	for finger in [1,2,3]:
+		var release := InputEventScreenTouch.new()
+		release.index=finger
 		release.pressed=false
 		root.push_input(release,true)
+	check(scene.car.turn==0 and scene.car.gas==0 and scene.car.pedal_brake==0,"Touch release clears driving inputs")
 	scene.car.release_controls()
 	scene.car.reset()
 	scene.held.clear()
 	# Let suspension settle, then accelerate in automatic D.
 	for i in range(180): await physics_frame
 	scene.car.transmission.mode=T.Mode.AUTOMATIC
-	scene.car.transmission.select("D",0,1)
 	scene.car.gas=1
 	var start: Vector3=scene.car.position
 	for i in range(240): await physics_frame
@@ -128,7 +77,6 @@ func world_test() -> void:
 	var g = load("res://scripts/geometry.gd")
 	var obstacle = g.box(scene,Vector3(-3.5,1,110),Vector3(8,2,1),g.material("concrete"),true)
 	scene.car.transmission.mode=T.Mode.AUTOMATIC
-	scene.car.transmission.select("D",0,1)
 	scene.car.gas=1
 	for i in range(240): await physics_frame
 	check(scene.car.position.z>109,"Physical barrier blocks vehicle")
@@ -167,7 +115,6 @@ func world_test() -> void:
 	scene.car.position=Vector3(-3.5,1,-165)
 	for i in range(120): await physics_frame
 	scene.car.transmission.mode=T.Mode.AUTOMATIC
-	scene.car.transmission.select("D",0,1)
 	scene.car.gas=1
 	for i in range(600): await physics_frame
 	check(scene.car.position.z < -250 and scene.car.position.y > -1,"Powered car crosses city boundary onto extended road")
@@ -202,20 +149,27 @@ func world_test() -> void:
 	before=scene.traffic.vehicles[0].position
 	for i in range(10): await physics_frame
 	check(scene.traffic.vehicles[0].position==before and scene.traffic.vehicles[0].collision_layer==0,"Traffic off stops work and removes collision")
-	scene.car.transmission.mode=T.Mode.MANUAL
-	scene.car.transmission.gear=-1
-	await process_frame
-	await process_frame
-	check(scene.rear_view.active and scene.rear_view.display.visible,"Manual reverse enables second display")
-	scene.car.transmission.mode=T.Mode.AUTOMATIC
-	scene.car.transmission.selector="R"
-	await process_frame
-	await process_frame
-	check(scene.rear_view.active,"Automatic reverse enables second display")
-	scene.car.transmission.selector="N"
-	await process_frame
-	await process_frame
+	scene.car.reset()
+	scene.car.release_controls()
+	for i in range(90): await physics_frame
+	var reverse_touch := InputEventScreenTouch.new()
+	reverse_touch.index=4
+	reverse_touch.position=Vector2(1157,501)
+	reverse_touch.pressed=true
+	root.push_input(reverse_touch,true)
+	for i in range(100): await physics_frame
+	check(scene.rear_view.active and scene.car.signed_speed< -0.5,"Holding Reverse backs the car up and enables the rear camera")
+	reverse_touch.pressed=false
+	root.push_input(reverse_touch,true)
+	check(not scene.car.reverse_pressed,"Reverse releases on touch up")
+	scene.car.gas=1.0
+	await physics_frame
+	await physics_frame
+	check(scene.car.transmission.selector=="R" and scene.car.effective_brake>0.5,"Accelerating while rolling backward brakes before changing direction")
+	for i in range(125): await physics_frame
+	check(scene.car.transmission.selector=="D" and scene.car.signed_speed>0.5,"Car automatically resumes forward drive")
 	check(not scene.rear_view.active and scene.rear_view.viewport.render_target_update_mode==SubViewport.UPDATE_DISABLED,"Rear rendering disabled outside reverse")
+	scene.car.release_controls()
 	scene._press("settings",true)
 	check(scene.settings.visible and not scene.car.controls_enabled,"Settings stops driving inputs")
 	scene.settings.hide()
@@ -226,7 +180,6 @@ func world_test() -> void:
 	scene.car.transmission.mode=T.Mode.AUTOMATIC
 	scene.car.transmission.auto_gear=1
 	for i in range(120): await physics_frame
-	scene.car.transmission.select("D",0,1)
 	scene.car.gas=1
 	var max_kph := 0.0
 	for i in range(6000):

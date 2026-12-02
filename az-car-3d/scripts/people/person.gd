@@ -64,7 +64,7 @@ func set_live(value: bool) -> void:
 	stagger_left=0.0
 
 func _physics_process(delta: float) -> void:
-	if locked: return
+	if locked or model.animations==null: return
 	var floor_before := is_on_floor()
 	var dry_ground := global_position.x > -139.0
 	swimming=not dry_ground and absf(global_position.z)<1150 and global_position.y<0.12
@@ -79,22 +79,29 @@ func _physics_process(delta: float) -> void:
 		capsule.height=height
 		collider.position.y=height/2
 	var planar := Vector3(walk_input.x,0,walk_input.y).rotated(Vector3.UP,camera_yaw)
-	var speed := 2.2
-	if swimming or current_crouch: speed=1.55
-	elif sprint: speed=5.5
-	elif walk_input.length()>0.78: speed=3.45
+	var input_strength := minf(walk_input.length(),1.0)
+	var speed := input_strength*2.35
+	if swimming or current_crouch: speed=input_strength*1.55
+	elif sprint: speed=input_strength*5.5
+	elif input_strength>0.58: speed=lerpf(1.36,3.45,(input_strength-0.58)/0.42)
 	var recovery_factor := 0.28 if stagger_left>0.0 else 1.0
-	var desired := planar.limit_length()*speed*recovery_factor
-	velocity.x=move_toward(velocity.x,desired.x,delta*14)
-	velocity.z=move_toward(velocity.z,desired.z,delta*14)
-	if planar.length_squared()>0.015:
-		model.rotation.y=lerp_angle(model.rotation.y,atan2(planar.x,planar.z),1.0-exp(-delta*15))
+	var desired := planar.normalized()*speed*recovery_factor
+	var horizontal := Vector3(velocity.x,0,velocity.z)
+	var acceleration := 9.0 if floor_before or swimming else 4.2
+	if desired.dot(horizontal)<=0.0 and horizontal.length_squared()>0.05:
+		acceleration=13.0 if floor_before else acceleration
+	horizontal=horizontal.move_toward(desired,delta*acceleration)
+	velocity.x=horizontal.x
+	velocity.z=horizontal.z
+	if horizontal.length_squared()>0.015:
+		model.rotation.y=lerp_angle(model.rotation.y,atan2(horizontal.x,horizontal.z),1.0-exp(-delta*12))
 	if swimming:
 		velocity.y=clampf((-0.34-global_position.y)*6.0,-2.0,2.0)
 	elif jump_buffer_left>0.0 and coyote_left>0.0 and not current_crouch and stagger_left<=0.0:
 		velocity.y=5.2
 		coyote_left=0.0
 		jump_buffer_left=0.0
+		model.set_pace(1.0)
 		model.play("Jump_Start",0.08)
 	elif not floor_before:
 		velocity.y=maxf(-26.0,velocity.y-16.0*delta)
@@ -109,9 +116,10 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor() and not floor_before and before_fall < -4.2:
 		landed_time=0.46 if before_fall < -HARD_LANDING_SPEED else 0.23
 		stagger_left=maxf(stagger_left,landed_time if before_fall < -HARD_LANDING_SPEED else 0.0)
+		model.set_pace(1.0)
 		model.play("Jump_Land",0.08)
 	landed_time=maxf(0,landed_time-delta)
-	if landed_time<=0: _animate(current_crouch,speed)
+	if landed_time<=0: _animate(current_crouch)
 	if global_position.y < -14.0:
 		global_position=Vector3(-6,1,120)
 		velocity=Vector3.ZERO
@@ -147,16 +155,33 @@ func _try_step(motion: Vector3) -> void:
 	if test_move(lifted.translated(motion),Vector3.DOWN*0.34,result) and result.get_normal().y>0.68:
 		global_transform=lifted.translated(result.get_travel())
 
-func _animate(low: bool, speed: float) -> void:
-	var moving := Vector2(velocity.x,velocity.z).length()>0.18
-	if swimming: model.play("Swim_Fwd_Loop" if moving else "Swim_Idle_Loop")
+func _animate(low: bool) -> void:
+	var actual_speed := Vector2(get_real_velocity().x,get_real_velocity().z).length()
+	var moving := actual_speed>0.18
+	var clip := "Idle"
+	var reference_speed := 0.0
+	if swimming:
+		clip="Swim_Fwd" if moving else "Swim_Idle"
+		reference_speed=1.55 if moving else 0.0
 	elif not is_on_floor():
-		if model.animations.current_animation!="Jump_Start": model.play("Jump_Loop")
-	elif stagger_left>0.0: model.play("Idle_Loop",0.08)
-	elif low: model.play("Crouch_Fwd_Loop" if moving else "Crouch_Idle_Loop")
-	elif not moving: model.play("Idle_Loop")
-	elif sprint: model.play("Sprint_Loop")
-	else: model.play("Jog_Fwd_Loop" if speed>3 else "Walk_Loop")
+		if model.animations.current_animation=="Jump_Start" and model.animations.is_playing(): return
+		clip="Jump"
+	elif stagger_left>0.0:
+		clip="Idle"
+	elif low:
+		clip="Crouch_Fwd" if moving else "Crouch_Idle"
+		reference_speed=1.4 if moving else 0.0
+	elif actual_speed>4.15:
+		clip="Sprint"
+		reference_speed=5.15
+	elif actual_speed>2.45:
+		clip="Jog_Fwd"
+		reference_speed=3.3
+	elif moving:
+		clip="Walk"
+		reference_speed=1.8
+	model.play(clip)
+	model.set_pace(actual_speed/reference_speed if reference_speed>0.0 else 1.0)
 
 func _step_sound(delta: float) -> void:
 	var speed := Vector2(get_real_velocity().x,get_real_velocity().z).length()

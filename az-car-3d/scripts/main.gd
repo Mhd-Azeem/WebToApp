@@ -19,7 +19,6 @@ var sun: DirectionalLight3D
 var held := {}
 var interior: Node3D
 var wheel: Node3D
-var shifter: Node2D
 var traffic: Node3D
 var settings: PanelContainer
 var rear_view: Node
@@ -121,8 +120,6 @@ func _ready() -> void:
 	_hud()
 	_select_quality()
 	traffic.set_enabled(settings.traffic_toggle.button_pressed)
-	if settings.saved.get_value("driving","automatic",false): car.transmission.toggle(0)
-	settings.transmission_selector.select(car.transmission.mode)
 
 func _hud() -> void:
 	var layer := CanvasLayer.new()
@@ -180,10 +177,6 @@ func _hud() -> void:
 	settings.visibility_changed.connect(_settings_visibility)
 	settings.throttle_travel_changed.connect(func(value: float):
 		if pedals.has("gas"): pedals.gas.travel=value)
-	settings.transmission_changed.connect(func(mode: int):
-		if mode!=car.transmission.mode and car.transmission.toggle(car.signed_speed):
-			settings._save("automatic",mode==1)
-		settings.transmission_selector.select(car.transmission.mode))
 	rear_view=Node.new()
 	rear_view.set_script(preload("res://scripts/rear_camera.gd"))
 	add_child(rear_view)
@@ -217,20 +210,12 @@ func _hud() -> void:
 	layer.add_child(steering_wheel)
 	_touch(layer,Vector2(24,560),Vector2(96,96),"left")
 	_touch(layer,Vector2(134,560),Vector2(96,96),"right")
-	_analog(layer,Vector2(79,444),Vector2(96,96),"clutch")
+	_touch(layer,Vector2(1132,477),Vector2(100,62),"reverse")
 	_analog(layer,Vector2(990,560),Vector2(104,104),"brake")
 	_analog(layer,Vector2(1120,560),Vector2(104,104),"gas")
 	_touch(layer,Vector2(900,585),Vector2(72,72),"handbrake")
-	shifter=Node2D.new()
-	shifter.set_script(preload("res://scripts/ui/h_shifter.gd"))
-	shifter.position=Vector2(1042,422)
-	shifter.vehicle=car
-	shifter.set_meta("base_position",shifter.position)
-	layer.add_child(shifter)
-	for i in range(4):
-		_touch(layer,Vector2(948+i*66,470),Vector2(58,64),"auto"+["P","R","N","D"][i])
-	for i in range(4):
-		_touch(layer,Vector2(1190,16+i*66),Vector2(60,60),["mode","camera","reset","start"][i])
+	for i in range(3):
+		_touch(layer,Vector2(1190,16+i*66),Vector2(60,60),["camera","reset","start"][i])
 	_touch(layer,Vector2(24,100),Vector2(58,58),"quality")
 	_touch(layer,Vector2(94,100),Vector2(58,58),"regions")
 	_touch(layer,Vector2(164,100),Vector2(58,58),"horn")
@@ -268,7 +253,6 @@ func _hud() -> void:
 	if desktop_mode:
 		for button in touch_buttons: button.visible=false
 		for pedal in pedals.values(): pedal.visible=false
-		shifter.visible=false
 		_desktop_controls(layer)
 	# Settings stays above all driving overlays when opened.
 	layer.move_child(settings,layer.get_child_count()-1)
@@ -286,17 +270,20 @@ func _touch(parent: Node, pos: Vector2, size: Vector2, id: String) -> void:
 	button.set_meta("id",id)
 	button.set_meta("base_position",pos)
 	parent.add_child(button)
-	if id.begins_with("auto"):
+	if id=="reverse":
 		var label := Label.new()
-		label.text=id.trim_prefix("auto")
+		label.text="Reverse"
 		label.size=size
-		label.add_theme_font_size_override("font_size",24)
+		label.add_theme_font_size_override("font_size",17)
 		label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		var backing := ColorRect.new()
 		backing.size=size
-		backing.color=Color(0.035,0.075,0.11,0.9)
+		var normal_color := Color(0.035,0.075,0.11,0.9)
+		backing.color=normal_color
+		button.pressed.connect(func(): backing.color=Color(0.14,0.37,0.44,0.95))
+		button.released.connect(func(): backing.color=normal_color)
 		backing.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		button.add_child(backing)
 		button.add_child(label)
@@ -328,7 +315,6 @@ func _pedal(id: String,value: float) -> void:
 	match id:
 		"gas": car.gas=value
 		"brake": car.pedal_brake=value
-		"clutch": car.clutch_pedal=value
 
 func _settings_visibility() -> void:
 	var available: bool = not settings.visible and not gameplay.panel.visible
@@ -344,24 +330,18 @@ func _settings_visibility() -> void:
 		held.clear()
 		if is_instance_valid(steering_wheel): steering_wheel.cancel()
 		car.release_controls()
-		shifter.cancel()
 		interior.cancel()
 
 func _press(id: String, down: bool) -> void:
 	if not car.controls_enabled and id not in ["settings","regions","quality"]: return
 	held[id]=down
 	car.horn=float(held.get("horn",false))
-	if id in ["gas","brake","clutch"]: _pedal(id,float(down))
+	if id=="reverse": car.reverse_pressed=down
 	if steering_selector.selected==0:
 		car.turn=(float(held.get("left",false))-float(held.get("right",false)))*steering_sensitivity.value
 	if not down: return
-	if id.begins_with("gear"): car.transmission.shift(int(id.trim_prefix("gear")),car.signed_speed)
-	elif id.begins_with("auto"): car.transmission.select(id.trim_prefix("auto"),car.signed_speed,maxf(car.pedal_brake,float(Input.is_key_pressed(KEY_S))))
-	elif id=="mode":
-		car.transmission.toggle(car.signed_speed)
-		settings.transmission_selector.select(car.transmission.mode)
-	elif id=="handbrake": car.handbrake=1-car.handbrake
-	elif id=="start" and not car.fuel_exhausted: car.transmission.start_stop()
+	if id=="handbrake": car.handbrake=1-car.handbrake
+	elif id=="start" and not car.fuel_exhausted: car.toggle_ignition()
 	elif id=="reset": car.recover()
 	elif id=="camera": camera_mode=(camera_mode+1)%4
 	elif id=="settings":
@@ -369,7 +349,6 @@ func _press(id: String, down: bool) -> void:
 		settings.visible=not settings.visible
 		held.clear()
 		car.release_controls()
-		shifter.cancel()
 	elif id=="quality":
 		var index: int = (settings.quality_selector.selected + 1) % Graphics.NAMES.size()
 		settings.quality_selector.select(index)
@@ -412,32 +391,20 @@ func _input(event: InputEvent) -> void:
 			orbit_angle+=event.relative.x*0.008
 	if event is InputEventKey and event.keycode==KEY_H and not event.pressed: car.horn=0.0
 	if event is InputEventKey and event.pressed and not event.echo:
-		var t = car.transmission
-		if event.keycode==KEY_M: t.toggle(car.signed_speed)
-		elif event.keycode==KEY_Q: car.turn_signal=0 if car.turn_signal==-1 else -1
+		if event.keycode==KEY_Q: car.turn_signal=0 if car.turn_signal==-1 else -1
 		elif event.keycode==KEY_Z: car.turn_signal=0 if car.turn_signal==1 else 1
 		elif event.keycode==KEY_X: car.hazards=not car.hazards
 		elif event.keycode==KEY_L: interior.set_headlights(not interior.headlights)
 		elif event.keycode==KEY_B: car.high_beams=not car.high_beams
 		elif event.keycode==KEY_V: camera_mode=(camera_mode+1)%4
-		elif event.keycode==KEY_E and not car.fuel_exhausted: t.start_stop()
+		elif event.keycode==KEY_E and not car.fuel_exhausted: car.toggle_ignition()
 		elif event.keycode==KEY_H: car.horn=1.0
 		elif event.keycode==KEY_SPACE: car.handbrake=1-car.handbrake
 		elif event.keycode==KEY_ESCAPE: settings.visible=not settings.visible
-		elif event.keycode==KEY_P: t.select("P",car.signed_speed,float(Input.is_key_pressed(KEY_S)))
-		elif event.keycode==KEY_R:
-			if t.mode==0: t.shift(-1,car.signed_speed)
-			else: t.select("R",car.signed_speed,float(Input.is_key_pressed(KEY_S)))
-		elif event.keycode==KEY_N:
-			if t.mode==0: t.shift(0,car.signed_speed)
-			else: t.select("N",car.signed_speed,0)
-		elif event.keycode==KEY_F: t.select("D",car.signed_speed,float(Input.is_key_pressed(KEY_S)))
-		elif event.keycode>=KEY_1 and event.keycode<=KEY_5: t.shift(event.keycode-KEY_0,car.signed_speed)
 
 func _process(delta: float) -> void:
 	steering_wheel.visible=not desktop_mode and steering_selector.selected==1 and on_foot.driving()
 	steering_wheel.enabled=car.controls_enabled
-	shifter.set_process_input(car.controls_enabled)
 	if steering_selector.selected==2 and car.controls_enabled:
 		var tilt := Input.get_gravity().x-tilt_calibration
 		var target := 0.0 if absf(tilt)<0.25 else clampf(tilt*steering_sensitivity.value/4.2,-1,1)
@@ -493,16 +460,11 @@ func _process(delta: float) -> void:
 		performance_label.text = "%d FPS | %.1f ms | %d terrain chunks | %d draw calls" % [
 			fps, 1000.0 / maxf(fps, 1), landscape.terrain_count,
 			Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]
-	hud.text="%s · %d km/h · %d RPM · %s\nClutch %d%% · Load %d%% · %s\n%s" % [
-		t.display(),roundi(car.linear_velocity.length()*3.6),roundi(t.rpm),t.engine.status(),
-		roundi(t.clutch*100),roundi(absf(t.engine.load)*100),
-		"HANDBRAKE" if car.handbrake>0 else Graphics.NAMES[graphics.tier],t.message]
-	shifter.visible=t.mode==0 and not desktop_mode and on_foot.driving()
+	hud.text="%s · %d km/h · %d RPM · %s\n%s\n%s · v%s" % [
+		car.direction_label(),roundi(car.linear_velocity.length()*3.6),roundi(t.rpm),t.engine.status(),
+		"HANDBRAKE" if car.handbrake>0 else Graphics.NAMES[graphics.tier],car.drive_notice,ProjectSettings.get_setting("application/config/version")]
 	if is_instance_valid(cockpit_overlay): cockpit_overlay.visible=cockpit and not settings.visible
-	if t.mode!=0 and pedals.clutch.visible: pedals.clutch.cancel()
-	pedals.clutch.visible=t.mode==0 and not desktop_mode and on_foot.driving()
 	for pedal_name in ["gas","brake"]: pedals[pedal_name].visible=on_foot.driving() and not desktop_mode
-	settings.transmission_selector.select(t.mode)
 	for button in touch_buttons:
 		var id: String=button.get_meta("id")
 		if desktop_mode:
@@ -511,8 +473,6 @@ func _process(delta: float) -> void:
 		button.visible=on_foot.driving() or id in ["settings","regions","quality"]
 		if not on_foot.driving(): continue
 		if id in ["left","right"]: button.visible=steering_selector.selected==0
-		if id.begins_with("gear") or id=="clutch": button.visible=t.mode==0
-		if id.begins_with("auto"): button.visible=t.mode==1
 		if id in ["handbrake","start"]:
 			button.get_child(0).active=car.handbrake>0 if id=="handbrake" else (t.running or t.engine.state==1)
 
@@ -542,7 +502,6 @@ func _apply_quality() -> void:
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and is_instance_valid(car):
 		held.clear()
-		if is_instance_valid(shifter): shifter.cancel()
 		car.release_controls()
 		if is_instance_valid(steering_wheel): steering_wheel.cancel()
 		orbit_finger=-1
@@ -559,27 +518,20 @@ func _desktop_controls(layer: CanvasLayer) -> void:
 	var bar := HBoxContainer.new()
 	bar.position=Vector2(865,14)
 	layer.add_child(bar)
-	var transmission_button := Button.new()
-	transmission_button.text="Manual / Automatic (M)"
-	bar.add_child(transmission_button)
-	transmission_button.pressed.connect(func():
-		if car.transmission.toggle(car.signed_speed):
-			settings._save("automatic",car.transmission.mode==1)
-		settings.transmission_selector.select(car.transmission.mode))
 	var settings_button := Button.new()
 	settings_button.text="Settings (Esc)"
 	bar.add_child(settings_button)
 	settings_button.pressed.connect(func(): settings.visible=not settings.visible)
 	desktop_help=Label.new()
 	desktop_help.position=Vector2(18,682)
-	desktop_help.text="W/S pedals · A/D steering · C/Shift clutch · T walk/enter · V camera · Tab map & garage · G interact · L lights"
+	desktop_help.text="W accelerate · S brake · R reverse · A/D steer · T walk/enter · V camera · Tab map & garage · G interact · L lights"
 	desktop_help.add_theme_font_size_override("font_size",13)
 	desktop_help.add_theme_color_override("font_color",Color(0.94,0.97,1))
 	layer.add_child(desktop_help)
 
 
 func _layout_controls() -> void:
-	if not is_instance_valid(shifter) or not is_instance_valid(rain): return
+	if not is_instance_valid(steering_wheel) or not is_instance_valid(rain): return
 	var margins := Vector2.ZERO
 	if OS.has_feature("android"):
 		var screen := DisplayServer.screen_get_size()
@@ -590,7 +542,7 @@ func _layout_controls() -> void:
 	var controls: Array[Node2D] = []
 	controls.append_array(touch_buttons)
 	controls.append_array(pedals.values())
-	controls.append_array([shifter,steering_wheel])
+	controls.append(steering_wheel)
 	if is_instance_valid(on_foot):
 		controls.append_array(on_foot.buttons)
 		controls.append(on_foot.joystick)

@@ -15,7 +15,9 @@ var effective_brake := 0.0
 var controls_enabled := true
 var pedal_brake := 0.0
 var turn := 0.0
-var clutch_pedal := 0.0
+var clutch_pedal := 0.0 # Mechanical test input
+var reverse_pressed := false
+var drive_notice := ""
 var signed_speed := 0.0
 var wheels: Array[VehicleWheel3D] = []
 var visual: Node3D
@@ -45,6 +47,7 @@ func _ready() -> void:
 	if vehicle_configuration!=null:
 		transmission=Transmission.new(vehicle_configuration)
 		wheel_physics=WheelPhysics.new(transmission.config)
+	transmission.mode=Transmission.Mode.AUTOMATIC
 	mass = transmission.config.mass_kg
 	collision_mask=3
 	continuous_cd=true
@@ -84,12 +87,28 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	signed_speed = linear_velocity.dot(global_basis.z)
 	var t := maxf(gas,float(Input.is_key_pressed(KEY_W)))
+	var b := maxf(pedal_brake,float(Input.is_key_pressed(KEY_S)))
+	if transmission.mode==Transmission.Mode.AUTOMATIC:
+		var reverse := reverse_pressed or Input.is_physical_key_pressed(KEY_R)
+		var direction := "R" if reverse else "D"
+		if reverse:
+			if t>0.0: b=1.0
+			t=0.38
+		if transmission.running: drive_notice=""
+		if controls_enabled and transmission.running:
+			if t>0.0 and b<0.05 and transmission.selector!=direction:
+				if absf(signed_speed)>0.5:
+					b=1.0
+					drive_notice="Braking before changing direction"
+				else:
+					transmission.select(direction,signed_speed,1.0)
+			if b>=0.05 or transmission.selector!=direction: t=0.0
+			if is_zero_approx(t) and absf(signed_speed)<0.45: b=maxf(b,0.45)
 	if fuel_exhausted: t = 0
 	if damage_enabled: t *= 1.0 - damage * 0.45
 	if damage_enabled and (previous_velocity - linear_velocity).length() > 7.0 and get_contact_count() > 0:
 		damage = clampf(damage + (previous_velocity - linear_velocity).length() * 0.008, 0, 1)
 	previous_velocity = linear_velocity
-	var b := maxf(pedal_brake,float(Input.is_key_pressed(KEY_S)))
 	if not controls_enabled:
 		t=0
 		b=1
@@ -103,9 +122,8 @@ func _physics_process(delta: float) -> void:
 			fuel_exhausted = true
 			transmission.start_stop()
 	effective_brake=b
-	var c := maxf(clutch_pedal,float(Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_C)))
-	if not controls_enabled: c=1
-	transmission.clutch=move_toward(transmission.clutch,c,delta*7.0)
+	if transmission.mode==Transmission.Mode.MANUAL:
+		transmission.clutch=move_toward(transmission.clutch,clutch_pedal,delta*7.0)
 	var steer_input := turn + float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
 	if not controls_enabled: steer_input=0
 	var target_steer := clampf(steer_input,-1,1)*0.62/(1+signed_speed*signed_speed*0.014)
@@ -181,11 +199,28 @@ func _reset_motion(point: Vector3, heading: float) -> void:
 	rotation=Vector3(0,heading,0)
 	previous_velocity = Vector3.ZERO
 	transmission.reset()
+	drive_notice=""
 	handbrake=0
 	wheel_physics.last_speed=0
 	wheel_physics.airborne_omega=0
 	engine_force=0
 	brake=0
+
+func direction_label() -> String:
+	match transmission.selector:
+		"D": return "Forward"
+		"R": return "Reverse"
+		_: return "Automatic"
+
+func toggle_ignition() -> void:
+	if transmission.engine.state==Transmission.EngineMotor.State.STARTING: return
+	if not transmission.running and absf(signed_speed)>0.5:
+		drive_notice="Stop before starting the engine"
+		return
+	if not transmission.running:
+		transmission.select("P",signed_speed,1.0)
+	drive_notice=""
+	transmission.start_stop()
 
 func release_controls() -> void:
 	horn=0
@@ -193,6 +228,7 @@ func release_controls() -> void:
 	pedal_brake=0
 	turn=0
 	clutch_pedal=0
+	reverse_pressed=false
 
 
 

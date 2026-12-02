@@ -43,15 +43,12 @@ func _draw() -> void:
 			line(Vector2(-20*sign_x,0),Vector2(20*sign_x,0),5)
 			line(Vector2(5*sign_x,-16),Vector2(21*sign_x,0),5)
 			line(Vector2(5*sign_x,16),Vector2(21*sign_x,0),5)
-		"gas", "brake", "clutch":
+		"gas", "brake":
 			var narrow := kind=="gas"
 			draw_style_box(_pedal_style(),Rect2(Vector2(-12 if narrow else -21,-20),Vector2(24 if narrow else 42,37)))
 			for y in [-10.0,0.0,10.0]: line(Vector2(-7 if narrow else -15,y),Vector2(7 if narrow else 15,y),2)
 			line(Vector2(0,18),Vector2(12,27),4)
-			if kind=="clutch":
-				draw_arc(Vector2(-26,0),8,-PI/2,PI/2,16,INK,2,true)
-				draw_arc(Vector2(26,0),8,PI/2,3*PI/2,16,INK,2,true)
-			elif kind=="brake":
+			if kind=="brake":
 				line(Vector2(-29,-14),Vector2(-29,14),2)
 				line(Vector2(29,-14),Vector2(29,14),2)
 		"camera":
@@ -83,12 +80,6 @@ func _draw() -> void:
 			line(Vector2(26,17),Vector2(26,-24))
 			line(Vector2(-8,-24),Vector2(-8,17))
 			line(Vector2(10,-17),Vector2(10,24))
-		"mode":
-			for x in [-18.0,0.0,18.0]: line(Vector2(x,-18),Vector2(x,18),3)
-			line(Vector2(-18,0),Vector2(18,0),3)
-			draw_arc(Vector2.ZERO,31,-PI/4,PI*1.35,32,INK,2,true)
-			line(Vector2(22,-22),Vector2(30,-21),3)
-			line(Vector2(22,-22),Vector2(22,-31),3)
 func _pedal_style() -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color=Color(0.15,0.23,0.27)

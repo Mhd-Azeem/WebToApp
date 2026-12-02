@@ -2,9 +2,7 @@ extends PanelContainer
 signal traffic_changed(enabled: bool)
 signal quality_changed
 const Graphics = preload("res://scripts/adaptive_graphics.gd")
-signal transmission_changed(mode: int)
 signal throttle_travel_changed(value: float)
-var transmission_selector: OptionButton
 var traffic_toggle: CheckButton
 var quality_selector: OptionButton
 var fps_selector: OptionButton
@@ -56,11 +54,6 @@ func _ready() -> void:
 	shadow_toggle.toggled.connect(func(value: bool):
 		_save("shadows",value)
 		quality_changed.emit())
-	transmission_selector=OptionButton.new()
-	transmission_selector.add_item("Manual transmission",0)
-	transmission_selector.add_item("Automatic transmission",1)
-	transmission_selector.custom_minimum_size=Vector2(300,52)
-	column.add_child(transmission_selector)
 	var sensitivity_label := Label.new()
 	sensitivity_label.text="Accelerator drag distance"
 	column.add_child(sensitivity_label)
@@ -81,9 +74,8 @@ func _ready() -> void:
 		column.add_child(resolution)
 		resolution.item_selected.connect(func(index: int):
 			get_window().size=[Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080)][index])
-	transmission_selector.item_selected.connect(func(index: int): transmission_changed.emit(index))
 	var hint := Label.new()
-	hint.text="Stop before changing transmission\nGas: press 25%, drag UP for more\nBrake / clutch: slide down to reduce"
+	hint.text="Gas: drag up for more power\nBrake: drag down to ease off\nHold Reverse to back up"
 	hint.add_theme_font_size_override("font_size",14)
 	column.add_child(hint)
 	shadow_toggle.button_pressed=saved.get_value("driving","shadows",false)

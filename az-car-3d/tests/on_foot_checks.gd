@@ -28,12 +28,20 @@ func run() -> void:
 	person.model.dress(1,Color.WHITE,3)
 	check(is_instance_valid(person.model.hair_attachment) and person.model.hair_attachment.find_children("*","MeshInstance3D",true,false).size()==1, "Selected hairstyle attaches one textured mesh to the head bone")
 	check(person.model.animations.has_animation("Walk"),"Alternate adult rig imports walking animation")
+	var eyes: MeshInstance3D=person.model.eyes
+	check(eyes!=null and eyes.mesh.get_blend_shape_count()==2,"Playable rig includes skinned blink and gaze shapes")
+	person.model.blink_in=0.0
+	person.model._process(0.06)
+	check(eyes.get_blend_shape_value(0)>0.9,"Blink closes at its peak")
+	person.model._process(0.12)
+	check(eyes.get_blend_shape_value(0)==0.0,"Blink returns to the open pose")
 	var origin: Vector3=person.global_position
 	var start := InputEventKey.new()
 	start.physical_keycode=KEY_W
 	start.pressed=true
 	Input.parse_input_event(start)
 	for i in range(35): await physics_frame
+	check(person.model.animations.current_animation in ["Walk","Jog_Fwd"],"Ground speed selects a locomotion clip")
 	var stop := InputEventKey.new()
 	stop.physical_keycode=KEY_W
 	stop.pressed=false

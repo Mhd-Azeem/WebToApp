@@ -145,6 +145,7 @@ func _transition(leaving: bool, door_point: Vector3) -> void:
 	smooth_target=person.position+Vector3.UP
 	if leaving: yaw=car.global_rotation.y+PI
 	mode_changed.emit(true)
+	person.model.set_pace(1.0)
 	person.model.play("Sitting_Exit" if leaving else "Sitting_Enter",0.06)
 	var motion := create_tween()
 	var side := signf(seat.x)

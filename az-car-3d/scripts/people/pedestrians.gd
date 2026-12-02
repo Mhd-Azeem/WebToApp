@@ -147,9 +147,11 @@ func _move(i: int, delta: float) -> void:
 	if i==active_index:
 		var speaker := focus.position-body.position
 		model.rotation.y=lerp_angle(model.rotation.y,atan2(speaker.x,speaker.z),delta*8)
+		model.set_pace(1.0)
 		model.play("Idle_Talking_Loop")
 		return
 	if across and absf(body.position.x-route[actor.target-1].x)<1.7 and (Signals.permits(true) or car_gap.length()<6):
+		model.set_pace(1.0)
 		model.play("Idle_Loop")
 		return
 	if offset.length()<0.65:
@@ -160,6 +162,7 @@ func _move(i: int, delta: float) -> void:
 		motion=-car_gap.normalized()
 	elif actor.wait>0:
 		actor.wait=maxf(0,actor.wait-delta)
+		model.set_pace(1.0)
 		model.play("Idle_FoldArms_Loop" if i%3==1 else "Idle_Loop")
 		return
 	for other in actors:
@@ -169,10 +172,12 @@ func _move(i: int, delta: float) -> void:
 		if gap.length_squared()<1.6 and gap.dot(motion)>0.12:
 			motion=(motion+Vector3(motion.z,0,-motion.x)*0.65).normalized()
 	var speed := 2.5 if alarm else 1.10+(i%4)*0.13
-	body.velocity=Vector3(motion.x*speed,maxf(-8,body.velocity.y-12*delta),motion.z*speed)
+	var horizontal := Vector3(body.velocity.x,0.0,body.velocity.z).move_toward(motion*speed,delta*4.5)
+	body.velocity=Vector3(horizontal.x,maxf(-8,body.velocity.y-12*delta),horizontal.z)
 	body.move_and_slide()
 	model.rotation.y=lerp_angle(model.rotation.y,atan2(motion.x,motion.z),delta*9)
 	model.play("Jog_Fwd_Loop" if alarm else ("Walk_Formal_Loop" if i%3==1 else "Walk_Loop"))
+	model.set_pace(horizontal.length()/(2.8 if alarm else 1.4))
 	if body.get_real_velocity().length()<0.12:
 		actor.stuck+=delta
 		if actor.stuck>1.1:
