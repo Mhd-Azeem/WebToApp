@@ -84,7 +84,8 @@ static func build(parent: Node3D, color: Color,kind := "sedan") -> Node3D:
 	if kind == "truck":
 		_box_truck(visual, paint, trim, chrome)
 		return visual
-	G.profile_mesh(visual,[[-2.17,0.79,0.48,0.75],[-1.98,0.98,0.47,0.96],[-1.40,1.0,0.44,1.02],[-0.70,0.94,0.46,1.04],[0.5,0.94,0.46,1.03],[1.20,1.0,0.44,0.98],[1.85,0.93,0.47,0.85],[2.22,0.82,0.49,0.77]],paint)
+	var shell := G.profile_mesh(visual,[[-2.17,0.79,0.48,0.75],[-1.98,0.98,0.47,0.96],[-1.40,1.0,0.44,1.02],[-0.70,0.94,0.46,1.04],[0.5,0.94,0.46,1.03],[1.20,1.0,0.44,0.98],[1.85,0.93,0.47,0.85],[2.22,0.82,0.49,0.77]],paint)
+	shell.set_meta("crumple_skin",true)
 	var glass := G.material("",Color(0.055,0.10,0.135))
 	glass.metallic=0.2
 	glass.roughness=0.16

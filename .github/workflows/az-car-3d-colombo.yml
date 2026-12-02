@@ -83,7 +83,7 @@ jobs:
           godot --headless --path az-car-3d --export-release Android build/validation.apk 2>&1 | tee az-car-3d/build/export.log
           if grep -E 'SCRIPT ERROR|ERROR:' az-car-3d/build/export.log; then exit 1; fi
           "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging az-car-3d/build/validation.apk | tee az-car-3d/build/apk-badging.txt
-          grep -Fq "package: name='com.azeem.azcar3d.srilanka.edition' versionCode='10' versionName='0.9.0'" az-car-3d/build/apk-badging.txt
+          grep -Fq "package: name='com.azeem.azcar3d.srilanka.edition' versionCode='11' versionName='0.9.1'" az-car-3d/build/apk-badging.txt
           grep -Fq "native-code: 'arm64-v8a'" az-car-3d/build/apk-badging.txt
           if grep -Eq 'android.permission.INTERNET|application-debuggable' az-car-3d/build/apk-badging.txt; then exit 1; fi
       - uses: actions/upload-artifact@v4

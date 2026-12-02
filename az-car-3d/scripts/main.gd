@@ -141,7 +141,7 @@ func _hud() -> void:
 	var abs_toggle: CheckButton=settings.toggle("ABS", "abs", false)
 	var tcs_toggle: CheckButton=settings.toggle("Traction control", "tcs", false)
 	var lsd_toggle: CheckButton=settings.toggle("Limited-slip differential", "lsd", false)
-	var damage_toggle: CheckButton=settings.toggle("Vehicle damage", "damage", false)
+	var damage_toggle: CheckButton=settings.toggle("Vehicle damage", "crash_damage", true)
 	car.wheel_physics.abs_enabled=abs_toggle.button_pressed
 	car.wheel_physics.traction_control=tcs_toggle.button_pressed
 	car.wheel_physics.limited_slip=lsd_toggle.button_pressed
@@ -459,6 +459,10 @@ func _process(delta: float) -> void:
 	var t = car.transmission
 	var lug := clampf((car.transmission.config.idle_rpm-t.rpm)/300,0,1) if t.running else 0.0
 	if not walking: camera.global_position+=car.global_basis.y*sin(t.engine.clock*70)*lug*0.012
+	if not walking and car.impact_strength>0.0:
+		var shake: float=car.impact_strength
+		camera.position+=camera.basis.x*sin(t.engine.clock*92.0)*shake*0.085
+		camera.position+=camera.basis.y*cos(t.engine.clock*105.0)*shake*0.048
 	on_foot.update(delta,not desktop_mode)
 	venues.update(walking)
 	hud.visible=not walking

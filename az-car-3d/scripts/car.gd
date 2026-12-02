@@ -32,8 +32,14 @@ var paint_material: StandardMaterial3D
 var rim_material: StandardMaterial3D
 var fuel_litres := 45.0
 var damage := 0.0
-var damage_enabled := false
-var previous_velocity := Vector3.ZERO
+var damage_enabled := true
+const CrashBody = preload("res://scripts/crash_body.gd")
+var crash_body: RefCounted
+var impact_voice: AudioStreamPlayer3D
+var impact_strength := 0.0
+var contact_times := {}
+var impact_time := 0.0
+var approach_velocity := Vector3.ZERO
 var recovery_point := Vector3(-3.5,1.0,120)
 var recovery_heading := PI
 var road_navigation: RefCounted
@@ -52,7 +58,7 @@ func _ready() -> void:
 	mass = transmission.config.mass_kg
 	collision_mask=3
 	continuous_cd=true
-	max_contacts_reported = 4
+	max_contacts_reported = 12
 	contact_monitor = true
 	# Replace Godot's default linear damping: road/air resistance is explicit.
 	linear_damp_mode=RigidBody3D.DAMP_MODE_REPLACE
@@ -65,6 +71,11 @@ func _ready() -> void:
 	body_shape.position.y=0.8
 	add_child(body_shape)
 	visual = Coupe.build(self,Color(0.19,0.25,0.30))
+	crash_body=CrashBody.new(visual)
+	impact_voice=AudioStreamPlayer3D.new()
+	impact_voice.stream=preload("res://scripts/engine_audio.gd")._stream("impact",0.0,0.26,false)
+	impact_voice.max_distance=38
+	add_child(impact_voice)
 	for side in [-1.0,1.0]:
 		for axle in [-1.0,1.0]:
 			var x: float=side*transmission.config.track_width_m/2
@@ -107,9 +118,12 @@ func _physics_process(delta: float) -> void:
 			if is_zero_approx(t) and absf(signed_speed)<0.45: b=maxf(b,0.45)
 	if fuel_exhausted: t = 0
 	if damage_enabled: t *= 1.0 - damage * 0.45
-	if damage_enabled and (previous_velocity - linear_velocity).length() > 7.0 and get_contact_count() > 0:
-		damage = clampf(damage + (previous_velocity - linear_velocity).length() * 0.008, 0, 1)
-	previous_velocity = linear_velocity
+	approach_velocity=linear_velocity
+	impact_time+=delta
+	impact_strength=move_toward(impact_strength,0.0,delta*3.8)
+	if Engine.get_physics_frames()%120==0:
+		for id in contact_times.keys():
+			if impact_time-float(contact_times[id])>1.0: contact_times.erase(id)
 	if not controls_enabled:
 		t=0
 		b=1
@@ -146,10 +160,53 @@ func _physics_process(delta: float) -> void:
 				break
 	if position.y < -5: recover()
 
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	var strongest := {}
+	for i in range(state.get_contact_count()):
+		var other := state.get_contact_collider_object(i) as CollisionObject3D
+		if not is_instance_valid(other) or (other.collision_layer & 3)==0: continue
+		var impulse := state.get_contact_impulse(i)
+		var point := state.get_contact_local_position(i)
+		var relative := approach_velocity-state.get_contact_collider_velocity_at_position(i)
+		var normal := state.get_contact_local_normal(i)
+		# Road support and curb hops should not count as body crashes.
+		if absf(normal.y)>0.65: continue
+		var speed := maxf(absf(relative.dot(normal)),Vector2(impulse.x,impulse.z).length()/mass)
+		if speed<3.1: continue
+		var id := other.get_instance_id()
+		if strongest.has(id) and strongest[id][0]>=speed: continue
+		strongest[id]=[speed,point,other]
+	for contact: Array in strongest.values():
+		apply_impact(contact[2],contact[1],contact[0],approach_velocity)
+
+func apply_impact(other: CollisionObject3D, point: Vector3, speed: float, travel: Vector3) -> void:
+	if speed<3.1 or not is_instance_valid(other): return
+	var id := other.get_instance_id()
+	if impact_time-float(contact_times.get(id,-10.0))<0.65: return
+	contact_times[id]=impact_time
+	var force := clampf((speed-2.4)/19.0,0.0,1.0)
+	impact_strength=maxf(impact_strength,force)
+	if damage_enabled:
+		damage=clampf(damage+0.26*force,0.0,1.0)
+		crash_body.dent(point,force*0.35)
+	if is_instance_valid(impact_voice):
+		impact_voice.volume_db=lerpf(-21.0,-3.0,force)
+		impact_voice.pitch_scale=lerpf(1.10,0.74,force)
+		impact_voice.play()
+	if other.has_meta("traffic_index"):
+		var direction := other.global_position-global_position
+		direction.y=0.0
+		if direction.is_zero_approx(): direction=travel*Vector3(1,0,1)
+		other.get_parent().call_deferred("receive_impact",other,point,direction.normalized(),force,damage_enabled)
+
+func restore_body() -> void:
+	crash_body.reset()
+
 func apply_garage_vehicle(kind: String, index: int) -> void:
 	if kind != garage_kind:
 		visual.free()
 		visual = Coupe.build(self,Color(0.19,0.25,0.30),kind)
+		crash_body=CrashBody.new(visual)
 		garage_kind=kind
 		paint_material=null
 		for mesh in visual.find_children("*","GeometryInstance3D",true,false): mesh.layers=4
@@ -198,7 +255,9 @@ func _reset_motion(point: Vector3, heading: float) -> void:
 	angular_velocity=Vector3.ZERO
 	position=point
 	rotation=Vector3(0,heading,0)
-	previous_velocity = Vector3.ZERO
+	approach_velocity = Vector3.ZERO
+	contact_times.clear()
+	impact_strength=0.0
 	transmission.reset()
 	drive_notice=""
 	handbrake=0

@@ -71,6 +71,27 @@ func world_test() -> void:
 	check(scene.car.position.z<start.z,"Southbound D must travel toward negative Z")
 	check(scene.car.position.y>-1,"Road collision supports car")
 	print("Powered vehicle displacement: ",scene.car.position.distance_to(start),"m")
+	# A real vehicle-to-vehicle collision transfers damage using the physics contact.
+	scene.car.release_controls()
+	scene.car.reset()
+	for i in range(70): await physics_frame
+	var parked: CharacterBody3D=scene.traffic.vehicles[0]
+	parked.position=Vector3(-3.5,0,107)
+	parked.rotation.y=PI
+	parked.show()
+	parked.collision_layer=2
+	scene.car.linear_velocity=Vector3(0,0,-18)
+	for i in range(54):
+		await physics_frame
+		if float(parked.get_meta("damage",0.0))>0.0: break
+	check(scene.car.damage>0.04 and float(parked.get_meta("damage",0.0))>0.04,"A real crash damages both cars")
+	check(not scene.car.crash_body.hits.is_empty() and not scene.traffic.wrecks[0].hits.is_empty(),"Player and traffic shells receive localized dents")
+	check(scene.traffic.recoils[0].length()>1.0,"Traffic car receives a recoil response")
+	check(scene.car.linear_velocity.length()<15.0,"The player car loses momentum at impact")
+	parked.hide()
+	parked.collision_layer=0
+	scene.car.damage=0.0
+	scene.car.restore_body()
 	# Solid obstacle directly ahead; car must not pass through it.
 	scene.car.reset()
 	for i in range(120): await physics_frame

@@ -1,5 +1,6 @@
 extends Node3D
 
+const CrashBody = preload("res://scripts/crash_body.gd")
 const Coupe = preload("res://scripts/coupe_visual.gd")
 const G = preload("res://scripts/geometry.gd")
 const Region = preload("res://scripts/regional_road.gd")
@@ -11,6 +12,9 @@ const MAIN_X := [-96.0, 0.0, 96.0]
 const LOOP_Z := [-960.0,-640.0,-320.0,-160.0,0.0,160.0,320.0,640.0,960.0]
 
 var player: Node3D
+var wrecks: Array[RefCounted] = []
+var recoils: Array[Vector3] = []
+var crash_stops: Array[float] = []
 var enabled := false
 var night := false
 var density := 8
@@ -80,6 +84,12 @@ func _populate() -> void:
 		model.position.y = -0.10
 		model.set_meta("coupe",true)
 		model.set_meta("paint",color)
+		body.set_meta("traffic_index",i)
+		body.set_meta("impact_weight",clampf(bounds.size.x*bounds.size.y*bounds.size.z/10.0,0.65,2.4))
+		body.set_meta("damage",0.0)
+		wrecks.append(CrashBody.new(model))
+		recoils.append(Vector3.ZERO)
+		crash_stops.append(0.0)
 		vehicles.append(body)
 		routes.append(PackedVector3Array())
 		targets.append(0)
@@ -89,6 +99,11 @@ func _populate() -> void:
 		passing.append(false)
 
 func _recycle(index: int) -> void:
+	wrecks[index].reset()
+	recoils[index]=Vector3.ZERO
+	crash_stops[index]=0.0
+	vehicles[index].set_meta("damage",0.0)
+	vehicles[index].set_meta("recoil_yaw",0.0)
 	var focus := player.position if is_instance_valid(player) else Vector3(0,0,120)
 	if focus.x>603 and absf(focus.z)<118:
 		_recycle_lakeside(index,focus)
@@ -198,7 +213,13 @@ func _physics_process(delta: float) -> void:
 		if distance < nearest_distance:
 			closest = i
 			nearest_distance = distance
-		_drive(i,delta)
+		if crash_stops[i]>0.0:
+			crash_stops[i]=maxf(0,crash_stops[i]-delta)
+			body.rotation.y+=float(body.get_meta("recoil_yaw",0.0))*delta
+			body.set_meta("recoil_yaw",move_toward(float(body.get_meta("recoil_yaw",0.0)),0.0,delta*3.0))
+			body.move_and_collide(recoils[i]*delta)
+			recoils[i]=recoils[i].move_toward(Vector3.ZERO,delta*11.0)
+		else: _drive(i,delta)
 	sound_elapsed += delta
 	if sound_elapsed < 0.12: return
 	sound_elapsed = 0
@@ -253,6 +274,7 @@ func _drive(i: int, delta: float) -> void:
 		motion = heading*12 + side*(lanes[i]-(body.position-start).dot(side))
 	var direction := motion.normalized()
 	var desired := (5.5 if lakeside else 8.0) + i%4*1.6
+	desired*=1.0-float(body.get_meta("damage",0.0))*0.4
 	if remaining<16: desired=minf(desired,4.0)
 	if not green and city_signal > 5 and city_signal < 28:
 		desired=minf(desired,maxf(0,(city_signal-12)/1.4))
@@ -264,5 +286,23 @@ func _drive(i: int, delta: float) -> void:
 	if not get_world_3d().direct_space_state.intersect_ray(query).is_empty(): desired=0
 	speeds[i]=move_toward(speeds[i],desired,delta*(7 if desired<speeds[i] else 2.5))
 	body.rotation.y=lerp_angle(body.rotation.y,atan2(direction.x,direction.z),minf(1,delta*10))
-	if body.move_and_collide(direction * minf(motion.length(), speeds[i]*delta)):
+	var collision := body.move_and_collide(direction * minf(motion.length(), speeds[i]*delta))
+	if collision!=null:
+		var other := collision.get_collider() as CollisionObject3D
+		var closing := absf((direction*speeds[i]-collision.get_collider_velocity()).dot(collision.get_normal(0)))
+		if is_instance_valid(other) and other.has_method("apply_impact"):
+			other.apply_impact(body,collision.get_position(0),closing,direction*speeds[i])
 		speeds[i] = 0
+
+func receive_impact(body: CharacterBody3D, point: Vector3, direction: Vector3, strength: float, dents: bool) -> void:
+	if not is_instance_valid(body) or not body.visible: return
+	var index: int=body.get_meta("traffic_index")
+	if dents:
+		body.set_meta("damage",clampf(float(body.get_meta("damage"))+strength*0.31,0.0,1.0))
+		wrecks[index].dent(point,strength*0.39)
+	crash_stops[index]=lerpf(0.30,1.65,strength)
+	var weight: float=body.get_meta("impact_weight")
+	recoils[index]=direction*(1.1+strength*8.0)/weight
+	var lever := point-body.global_position
+	body.set_meta("recoil_yaw",clampf(lever.cross(direction).y*strength*2.0/weight,-1.5,1.5))
+	speeds[index]=0.0

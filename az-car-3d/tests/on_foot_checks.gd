@@ -73,6 +73,13 @@ func run() -> void:
 	check(not mobility.walking and not mobility.driving() and not scene.car.controls_enabled,"Passenger seat suppresses driver input")
 	await mobility.toggle(false)
 	check(mobility.walking and person.position.distance_to(scene.car.position)>1.2,"Passenger exits through the selected side")
+	var probe: Vector3=person.global_position+Vector3(0,0,2.4)
+	var wall = scene.G.box(scene,person.global_position+Vector3(0,0.85,1.2),
+		Vector3(2,2,0.24),scene.G.material("concrete"),true)
+	await physics_frame
+	check(not mobility._clear_approach(probe),"An obstruction blocks the approach to a car door")
+	wall.queue_free()
+	await physics_frame
 	person.position=scene.car.to_global(Vector3(1.65,0.1,0.22))
 	await mobility.toggle(false)
 	check(mobility.driving() and scene.car.controls_enabled and not person.live,"Driver entry restores driving controls")

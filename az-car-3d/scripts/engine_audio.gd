@@ -88,6 +88,7 @@ static func _stream(kind: String,hz: float,duration: float,looping: bool) -> Aud
 			var vibration := sin(phase*5.0+1.1)*0.009 + sin(phase*7.0)*index*0.004
 			v=exhaust+intake+vibration
 		elif kind=="horn": v=(sin(TAU*440*time)+sin(TAU*554*time))*0.16
+		elif kind=="impact": v=(filtered*0.82+sin(TAU*(72.0*time-88.0*time*time))*0.48)*exp(-time*19.0)
 		elif kind=="starter": v=sin(TAU*45*time)*0.1+sin(TAU*130*time)*0.08+filtered*0.12
 		elif kind=="loose": v=filtered*0.41 + n*0.048
 		elif kind=="rolling": v=filtered*0.31

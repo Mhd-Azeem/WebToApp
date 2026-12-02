@@ -131,6 +131,7 @@ func interact() -> void:
 		if repaired:
 			progress.credits-=25
 			car.damage=0
+			car.restore_body()
 		status.text="Added %.1f L%s" % [litres," · Repaired" if repaired else ""]
 	else:
 		status.text="Destination reached"

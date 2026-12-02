@@ -107,6 +107,9 @@ func toggle(passenger: bool) -> void:
 		notice="Stop the vehicle first"
 		return
 	if walking:
+		if car.global_basis.y.y<0.55:
+			notice="Vehicle must be upright to enter"
+			return
 		if passenger and passenger_occupied:
 			notice="The passenger seat is occupied"
 			return
@@ -114,7 +117,10 @@ func toggle(passenger: bool) -> void:
 			notice="Move closer to the vehicle"
 			return
 		var destination := PASSENGER if passenger else DRIVER
-		var door_point := car.to_global(Vector3(signf(destination.x)*1.15,0.1,0.25))
+		var door_point := exit_position(destination.x)
+		if door_point==Vector3.INF or not _clear_approach(door_point):
+			notice="Doorway blocked"
+			return
 		if person.global_position.distance_to(door_point)>2.4:
 			notice="Approach the selected door"
 			return
@@ -144,13 +150,27 @@ func exit_position(side: float) -> Vector3:
 		if space.intersect_shape(query,1).is_empty(): return feet
 	return Vector3.INF
 
+func _clear_approach(point: Vector3) -> bool:
+	var shape := person.capsule as CapsuleShape3D
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape=shape
+	query.transform=Transform3D(Basis.IDENTITY,person.global_position+Vector3.UP*(shape.height*0.5+0.13))
+	query.motion=point-person.global_position
+	query.collision_mask=11
+	query.exclude=[person.get_rid()]
+	var travel := car.get_world_3d().direct_space_state.cast_motion(query)
+	return travel.is_empty() or travel[0]>=0.99
+
+func _move_in_car(from: Vector3, to: Vector3, weight: float) -> void:
+	person.global_position=car.to_global(from.lerp(to,weight))
+	person.model.rotation.y=car.global_rotation.y
+
 func _transition(leaving: bool, door_point: Vector3) -> void:
 	busy=true
 	notice=""
 	clear_input()
-	if leaving:
-		previous_handbrake=car.handbrake
-		car.handbrake=1.0
+	if leaving: previous_handbrake=car.handbrake
+	car.handbrake=1.0
 	car.release_controls()
 	if person.model.animations==null: person.model.dress(model_index,outfit,hairstyle)
 	person.set_live(false)
@@ -164,13 +184,25 @@ func _transition(leaving: bool, door_point: Vector3) -> void:
 	if leaving: yaw=car.global_rotation.y+PI
 	mode_changed.emit(true)
 	person.model.set_pace(1.0)
-	person.model.play("Sitting_Exit" if leaving else "Sitting_Enter",0.06)
-	var motion := create_tween()
 	var side := signf(seat.x)
+	var motion := create_tween()
+	motion.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+	if not leaving:
+		var approach := car.to_local(person.global_position)
+		var staging := car.to_local(door_point)
+		if approach.distance_to(staging)>0.22:
+			person.model.rotation.y=atan2(door_point.x-person.global_position.x,door_point.z-person.global_position.z)
+			person.model.play("Walk",0.10)
+			motion.tween_method(func(weight: float): person.global_position=car.to_global(approach.lerp(staging,weight)),
+				0.0,1.0,clampf(approach.distance_to(staging)/2.5,0.14,0.43))
+		motion.tween_callback(func(): person.model.rotation.y=car.global_rotation.y)
 	door=_make_door(side)
-	motion.tween_property(door,"rotation:y",-side*0.92,0.18)
-	motion.parallel().tween_property(person,"global_position",destination,0.58).set_trans(Tween.TRANS_SINE)
-	motion.tween_property(door,"rotation:y",0.0,0.20)
+	motion.tween_property(door,"rotation:y",-side*0.98,0.25).set_trans(Tween.TRANS_SINE)
+	motion.tween_callback(func(): person.model.play("Sitting_Exit" if leaving else "Sitting_Enter",0.07))
+	var from := seat if leaving else car.to_local(door_point)
+	var to := car.to_local(destination)
+	motion.tween_method(func(weight: float): _move_in_car(from,to,weight),0.0,1.0,0.64).set_trans(Tween.TRANS_SINE)
+	motion.tween_property(door,"rotation:y",0.0,0.21).set_trans(Tween.TRANS_SINE)
 	await motion.finished
 	door.queue_free()
 	door=null
@@ -190,10 +222,14 @@ func _make_door(side: float) -> Node3D:
 	car.add_child(pivot)
 	pivot.position=Vector3(side*0.94,0.82,0.94)
 	var paint: Material=car.paint_material
-	var panel := Geometry.box(pivot,Vector3(0,-0.07,-0.53),Vector3(0.055,0.45,1.05),paint)
+	var panel := Geometry.box(pivot,Vector3(0,-0.06,-0.59),Vector3(0.07,0.58,1.20),paint)
 	panel.layers=4
 	var trim := Geometry.material("",Color(0.10,0.12,0.14))
 	Geometry.box(pivot,Vector3(side*0.04,0.055,-0.92),Vector3(0.05,0.035,0.18),trim).layers=4
+	Geometry.box(pivot,Vector3(-side*0.048,-0.06,-0.59),Vector3(0.026,0.43,1.09),trim).layers=4
+	for end in [-0.21,-1.07]:
+		Geometry.box(pivot,Vector3(0,0.36,end),Vector3(0.038,0.32,0.04),trim).layers=4
+	Geometry.box(pivot,Vector3(0,0.52,-0.64),Vector3(0.038,0.045,0.90),trim).layers=4
 	return pivot
 
 func driving() -> bool:
