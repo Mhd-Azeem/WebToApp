@@ -43,8 +43,10 @@ func apply(body: VehicleBody3D,wheels: Array[VehicleWheel3D],force: float,brake_
 	# total axle force. Assign half to each rear wheel to conserve shaft power.
 	body.engine_force=0
 	body.brake=0
-	var rear_load := config.mass_kg*9.8*0.5+config.mass_kg*acceleration*config.center_of_mass.y/config.wheelbase_m
-	rear_load=clampf(rear_load,config.mass_kg*9.8*0.25,config.mass_kg*9.8*0.75)
+	var weight := body.mass * 9.8
+	var static_rear_fraction := 0.5 - body.center_of_mass.z / config.wheelbase_m
+	var load_transfer := body.mass * acceleration * body.center_of_mass.y / config.wheelbase_m
+	var rear_load := clampf(weight * static_rear_fraction + load_transfer, weight * 0.25, weight * 0.75)
 	var maximum := rear_load*config.tire_grip
 	# Open differential: with a rear wheel off the ground, both receive little traction.
 	var drive := clampf(force,-maximum,maximum) if driven_contacts==2 else 0.0
@@ -75,8 +77,8 @@ func apply(body: VehicleBody3D,wheels: Array[VehicleWheel3D],force: float,brake_
 		airborne_omega+=force*config.wheel_radius_m/(config.wheel_inertia*maxi(1,2-driven_contacts))*delta
 		airborne_omega*=exp(-delta*0.3)
 	if grounded:
-		var rolling := config.mass_kg*9.8*config.rolling_coefficient
-		rolling=minf(rolling,config.mass_kg*absf(last_speed)/maxf(delta,0.001))
+		var rolling := weight * config.rolling_coefficient
+		rolling=minf(rolling,body.mass * absf(last_speed) / maxf(delta, 0.001))
 		body.apply_central_force(-body.global_basis.z*signf(last_speed)*rolling)
 	body.apply_central_force(-body.linear_velocity*body.linear_velocity.length()*config.drag_n_per_speed_squared)
 

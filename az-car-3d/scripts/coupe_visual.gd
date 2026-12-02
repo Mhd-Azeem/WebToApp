@@ -107,6 +107,16 @@ static func build(parent: Node3D, color: Color,kind := "sedan") -> Node3D:
 		for side in [-1,1]:
 			G.box(visual,Vector3(side*0.75,1.4,-2.14),Vector3(0.10,0.40,0.04),G.material("",Color(0.7,0.025,0.03)))
 	if kind=="bus": visual.scale=Vector3(1.15,1.10,1.45)
+	var rubber := G.material("", Color("#23272b"))
+	var reflector := G.material("", Color("#9c2730"))
+	for side in [-1.0, 1.0]:
+		# The body surface still carries the silhouette; these parts follow its edges.
+		G.box(visual, Vector3(side * 0.89, 0.97, -0.43), Vector3(0.035, 0.035, 0.37), chrome)
+		G.box(visual, Vector3(side * 0.88, 0.68, -0.75), Vector3(0.04, 0.32, 0.03), rubber)
+		G.box(visual, Vector3(side * 0.69, 0.55, -2.166), Vector3(0.27, 0.06, 0.04), reflector)
+		G.box(visual, Vector3(side * 0.34, 1.055, 1.16), Vector3(0.53, 0.028, 0.07), rubber)
+		G.box(visual, Vector3(side * 0.90, 0.74, 1.55), Vector3(0.027, 0.07, 0.18), G.material("", Color("#b57535")))
+
 	for side in [-1.0,1.0]:
 		G.box(visual,Vector3(side*0.94,0.51,-0.1),Vector3(0.12,0.09,2.65),trim)
 		G.box(visual,Vector3(side*0.83,1.24,-0.60),Vector3(0.055,0.43,0.08),paint)
@@ -162,6 +172,15 @@ static func _box_truck(root: Node3D, paint: Material, trim: Material, metal: Mat
 	G.box(root, Vector3(0,2.34,1.38), Vector3(1.87,0.10,1.04), paint)
 	G.box(root, Vector3(0,0.76,2.56), Vector3(1.95,0.22,0.14), trim)
 	G.box(root, Vector3(0,1.12,2.55), Vector3(0.90,0.26,0.06), trim)
+	G.box(root, Vector3(0, 1.67, -2.615), Vector3(0.025, 1.72, 0.026), trim)
+	G.box(root, Vector3(0, 0.60, -2.67), Vector3(1.91, 0.15, 0.19), trim)
+	G.box(root, Vector3(0, 0.78, -2.67), Vector3(0.40, 0.12, 0.04), metal)
+	for side in [-1.0, 1.0]:
+		for y in [1.04, 2.28]:
+			G.box(root, Vector3(side * 0.84, y, -2.64), Vector3(0.24, 0.09, 0.07), metal)
+		G.box(root, Vector3(side * 0.39, 1.29, -2.66), Vector3(0.21, 0.045, 0.06), trim)
+		G.box(root, Vector3(side * 0.81, 0.79, -2.66), Vector3(0.09, 0.09, 0.03), G.material("", Color("#db8d28")))
+
 	for side in [-1,1]:
 		G.box(root, Vector3(side*0.72,1.17,2.56), Vector3(0.33,0.19,0.07), cargo)
 		G.box(root, Vector3(side*1.02,1.86,1.94), Vector3(0.16,0.25,0.14), trim)

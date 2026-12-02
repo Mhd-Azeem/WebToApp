@@ -106,7 +106,8 @@ func _physics_process(delta: float) -> void:
 	var steer_input := turn + float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
 	if not controls_enabled: steer_input=0
 	var target_steer := clampf(steer_input,-1,1)*0.62/(1+signed_speed*signed_speed*0.014)
-	steering = move_toward(steering,target_steer,delta*(4.2 if is_zero_approx(steer_input) else 3.4))
+	var steering_rate := 4.2 if is_zero_approx(steer_input) else lerpf(3.4, 1.9, clampf(absf(signed_speed) / 24.0, 0.0, 1.0))
+	steering = move_toward(steering, target_steer, delta * steering_rate)
 	var wheel_omega := wheel_physics.feedback(wheels,signed_speed,delta)
 	drive_force=transmission.update(delta,signed_speed,t,wheel_omega,wheel_physics.driven_contacts==2)
 	wheel_physics.apply(self,wheels,drive_force*drive_multiplier,b,handbrake,transmission.mode==Transmission.Mode.AUTOMATIC and transmission.selector=="P",delta)

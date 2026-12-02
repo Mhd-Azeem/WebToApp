@@ -148,6 +148,25 @@ func _building(pos: Vector3, floors: int, variant: int) -> void:
 	for level in range(1,floors):
 		G.box(self,pos+Vector3(0,level*3.2,11.1),Vector3(19,0.14,0.4),G.material("concrete"))
 
+	# Keep storefront detail inside the existing building frontage and roof footprint.
+	var timber := G.material("", Color("#394443"))
+	var glazed := G.material("", Color("#52747d"))
+	var shutter := G.material("", Color("#7b8074"))
+	var parapet := G.material("plaster", Color("#b6ad96"))
+	for x in [-6.0, -2.0, 2.0, 6.0]:
+		var display := shutter if variant == 1 and x < 0.0 else glazed
+		G.box(self, pos + Vector3(x, 1.5, 11.08), Vector3(3.48, 2.44, 0.12), timber)
+		G.box(self, pos + Vector3(x, 1.5, 11.16), Vector3(3.20, 2.14, 0.06), display)
+		G.box(self, pos + Vector3(x, 1.5, 11.22), Vector3(0.08, 2.14, 0.05), timber)
+		G.box(self, pos + Vector3(x, 0.41, 11.23), Vector3(3.28, 0.15, 0.26), parapet)
+		for floor_index in range(1, floors):
+			var y := floor_index * 3.2 + 1.7
+			G.box(self, pos + Vector3(x, y, 11.06), Vector3(2.15, 1.48, 0.12), timber)
+			G.box(self, pos + Vector3(x, y, 11.14), Vector3(1.93, 1.26, 0.06), glazed)
+			G.box(self, pos + Vector3(x, y - 0.77, 11.17), Vector3(2.32, 0.13, 0.30), parapet)
+	G.box(self, pos + Vector3(0, h + 0.66, 10.8), Vector3(19.2, 0.50, 0.28), parapet)
+	G.box(self, pos + Vector3(0, h + 0.66, -10.8), Vector3(19.2, 0.50, 0.28), parapet)
+
 func _lamp(pos: Vector3) -> void:
 	var m := G.material("",Color(0.14,0.17,0.17))
 	G.box(self,pos+Vector3(0,3,0),Vector3(0.13,6,0.13),m)
