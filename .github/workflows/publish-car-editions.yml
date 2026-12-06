@@ -1,0 +1,39 @@
+name: Publish verified AZ Car 3D editions
+on:
+  push:
+    paths:
+      - '.github/workflows/publish-car-editions.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download verified builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p akurana-apk colombo-apk akurana-win colombo-win release
+          gh run download 38592397170 -D akurana-apk
+          gh run download 40229330958 -D colombo-apk
+          gh run download 38592397218 -D akurana-win
+          gh run download 40229331045 -D colombo-win
+          for edition in akurana colombo; do
+            mapfile -t apks < <(find "$edition-apk" -type f -iname '*.apk')
+            test "${#apks[@]}" -eq 1
+            cp "${apks[0]}" "release/AZ-Car-3D-$edition.apk"
+            unzip -t "release/AZ-Car-3D-$edition.apk" >/dev/null
+            (cd "$edition-win" && zip -qr "../release/AZ-Car-3D-$edition-Windows-x64.zip" .)
+          done
+          sha256sum release/* 
+      - name: Publish stable latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=az-car-3d-editions-20261206
+          gh release create "$tag" release/* --target "$GITHUB_SHA" --latest --title "AZ Car 3D — Akurana and Colombo" --notes "Verified Android and Windows builds. Akurana source: 5a796b9b81a65717b9104675347b9c790a17893c (Oct 14). Colombo source: 797cb9a256d94874730e34f096c13f0074dba044 (Oct 25). No WebToApp builder or custom APKs included."
