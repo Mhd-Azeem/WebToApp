@@ -186,7 +186,7 @@ func _process(delta: float) -> void:
 	_volume(noises.rolling,road*(0.31 if engine_type==1 else 0.24),delta)
 	noises.rolling.pitch_scale=clampf(speed/16,0.5,2.0)
 	_volume(noises.wind,pow(clampf(speed/65,0,1),1.7)*0.10,delta)
-	var wet:=1.0-car.wheel_physics.surface_grip
+	var wet: float=1.0-float(car.wheel_physics.surface_grip)
 	var skid:=clampf(car.wheel_physics.skid,0.0,1.0)
 	var brake_gain:=clampf(speed/12.0,0.0,1.0)*maxf(skid*0.22,car.effective_brake*0.045)
 	_volume(noises.brake,brake_gain if car.wheel_physics.grounded else 0.0,delta,10.0)
