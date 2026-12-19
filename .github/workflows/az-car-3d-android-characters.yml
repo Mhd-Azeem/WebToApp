@@ -2,7 +2,7 @@ name: AZ Car 3D Android character preview
 on:
   push:
     branches: [feature/az-car-3d-dense-city-20261219]
-    paths: ['az-car-3d/assets/characters/main_male.glb', 'az-car-3d/assets/characters/main_female.glb']
+    paths: ['az-car-3d/assets/characters/**', '.github/workflows/az-car-3d-android-characters.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +18,8 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
+      - name: Reconstruct and verify character assets
+        run: python3 az-car-3d/tools/unpack_characters.py
       - name: Require both supplied character assets
         run: |
           test -s az-car-3d/assets/characters/main_male.glb
