@@ -12,6 +12,8 @@ var engine: EngineMotor
 var coupling: ClutchModel
 var automatic: Automatic
 var mode := Mode.MANUAL
+var continuous_drive := false
+var continuous_ratio := 5.34
 var gear := 0
 var selector := "P"
 var clutch := 0.0
@@ -110,10 +112,14 @@ func start_stop() -> void:
 func ratio(_speed: float = 0.0) -> float:
 	if mode==Mode.MANUAL: return config.reverse_ratio if gear==-1 else config.forward_ratios[gear]
 	if selector=="R": return config.reverse_ratio
+	if continuous_drive and selector=="D": return continuous_ratio
 	return config.forward_ratios[auto_gear] if selector=="D" else 0.0
 func update(delta: float,speed: float,gas: float,measured_wheel_omega: float = NAN,grounded: bool = true) -> float:
 	var wheel_omega := speed/config.wheel_radius_m if is_nan(measured_wheel_omega) else measured_wheel_omega
-	if mode==Mode.AUTOMATIC and selector=="D" and shift_timer<=0 and engine.running:
+	if continuous_drive and selector=="D":
+		var target_ratio := clampf(lerpf(2600.0,5100.0,gas)*TAU/60.0/maxf(absf(wheel_omega)*config.final_drive,0.1),0.97,5.34)
+		continuous_ratio=move_toward(continuous_ratio,target_ratio,delta*2.8)
+	if not continuous_drive and mode==Mode.AUTOMATIC and selector=="D" and shift_timer<=0 and engine.running:
 		var next := automatic.schedule(delta,auto_gear,rpm,gas,engine.load,speed,wheel_omega)
 		if next!=auto_gear:
 			auto_gear=next

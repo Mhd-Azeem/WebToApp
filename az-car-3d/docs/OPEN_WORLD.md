@@ -1,0 +1,7 @@
+# Open world prototype upgrade
+
+Default gameplay removes manual gear selection and uses continuous variable-ratio torque delivery with a separate hold-to-reverse input. Existing engine, brakes, wheel contacts, suspension and drivetrain test code are preserved. Walk/run/jump as either male or female procedural character; enter or exit the parked player car. Desktop: WASD, Shift, Space, G (enter/exit), T (weather), Y (character), R (hold reverse). Mobile: existing driving controls, reverse button and separate on-foot touch controls.
+
+A pool of 64 lightweight articulated pedestrians streams near the player, with fewer in performance mode. These are visual sidewalk walkers, not navigation-aware or motion-captured humans. Traffic expands to 16 vehicles with pickup and taxi variations, smoother steering and collision stop response. Weather cycles summer, cloudy, windy and rainy; changes sky, fog, moving clouds, rainfall, wet asphalt and tire grip. Cockpit camera responds to longitudinal acceleration. Existing raycast suspension remains unchanged.
+
+The earlier 144-building expansion remains. This is an original compressed Colombo-inspired map, not GTA San Andreas or a full multi-city map. Production human meshes, rigged animations, interiors, navigation AI, traffic driver avatars, terrain/road texture replacement and full map expansion remain future work. No runtime or performance testing was completed for this change.

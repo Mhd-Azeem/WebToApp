@@ -12,6 +12,15 @@ func _initialize() -> void:
 func world_test() -> void:
 	var scene = load("res://scenes/main.tscn").instantiate()
 	root.add_child(scene)
+	check(scene.car.simple_drive and scene.car.transmission.continuous_drive,"Gearless driving is the default")
+	check(scene.people.walkers.size()==64,"Pedestrian pool initialized")
+	scene.weather.apply(3)
+	check(scene.car.wheel_physics.surface_grip<1.0,"Rain reduces tire grip")
+	scene.weather.apply(0)
+	# Preserve legacy mechanical regression coverage separately from gameplay.
+	scene.simple_mode=false
+	scene.car.simple_drive=false
+	scene.car.transmission.continuous_drive=false
 	scene.desktop_mode=false
 	for pedal in scene.pedals.values(): pedal.visible=true
 	for button in scene.touch_buttons: button.visible=true
@@ -167,7 +176,7 @@ func world_test() -> void:
 	scene.settings.traffic_toggle.button_pressed=true
 	await physics_frame
 	await physics_frame
-	check(scene.traffic.enabled and scene.traffic.vehicles.size()==8,"Settings enables bounded traffic")
+	check(scene.traffic.enabled and scene.traffic.vehicles.size()==16,"Settings enables bounded traffic")
 	var colors := {}
 	for body in scene.traffic.vehicles:
 		var models: Array = body.get_children().filter(func(child: Node): return child.has_meta("coupe"))
@@ -182,7 +191,7 @@ func world_test() -> void:
 					var mat: StandardMaterial3D=mesh_node.material_override if mesh_node.material_override!=null else mesh_node.mesh.surface_get_material(0)
 					check(mat.albedo_color.is_equal_approx(models[0].get_meta("paint")),"Shared traffic geometry retains individual paint color")
 			check(painted==1,"One merged paint surface per traffic coupe")
-	check(colors.size()==8,"Eight different traffic paint colors")
+	check(colors.size()==16,"Sixteen different traffic paint colors")
 	var before: Vector3=scene.traffic.vehicles[0].position
 	for i in range(60): await physics_frame
 	check(scene.traffic.vehicles[0].position.distance_to(before)>0.1,"Traffic moves along connected roads")

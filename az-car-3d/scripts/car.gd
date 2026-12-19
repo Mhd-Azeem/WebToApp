@@ -13,6 +13,8 @@ var horn := 0.0
 var effective_gas := 0.0
 var effective_brake := 0.0
 var controls_enabled := true
+var simple_drive := false
+var reverse_requested := false
 var pedal_brake := 0.0
 var turn := 0.0
 var clutch_pedal := 0.0
@@ -68,6 +70,17 @@ func _physics_process(delta: float) -> void:
 	signed_speed = linear_velocity.dot(global_basis.z)
 	var t := maxf(gas,float(Input.is_key_pressed(KEY_W)))
 	var b := maxf(pedal_brake,float(Input.is_key_pressed(KEY_S)))
+	if simple_drive and controls_enabled:
+		var reverse := reverse_requested or Input.is_key_pressed(KEY_R)
+		var wanted := "R" if reverse else "D"
+		if transmission.selector!=wanted:
+			if absf(signed_speed)<0.5:
+				transmission.selector=wanted
+				transmission.shift_timer=0
+			else:
+				b=1
+				t=0
+		if reverse and transmission.selector=="R": t=maxf(t,0.7)
 	if not controls_enabled:
 		t=0
 		b=1
@@ -96,6 +109,10 @@ func reset() -> void:
 	position=Vector3(-3.5,1.0,120)
 	rotation=Vector3(0,PI,0)
 	transmission.reset()
+	if simple_drive:
+		transmission.mode=Transmission.Mode.AUTOMATIC
+		transmission.selector="D"
+		transmission.continuous_drive=true
 	handbrake=0
 	wheel_physics.last_speed=0
 	wheel_physics.airborne_omega=0

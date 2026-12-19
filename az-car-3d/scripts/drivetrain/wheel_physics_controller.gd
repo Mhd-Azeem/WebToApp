@@ -10,6 +10,7 @@ var last_speed := 0.0
 var acceleration := 0.0
 var airborne_omega := 0.0
 var applied_force := 0.0
+var surface_grip := 1.0
 func _init(c: Config = null) -> void:
 	config=c if c!=null else Config.new()
 func feedback(wheels: Array[VehicleWheel3D],speed: float,delta: float) -> float:
@@ -41,7 +42,7 @@ func apply(body: VehicleBody3D,wheels: Array[VehicleWheel3D],force: float,brake_
 	body.brake=0
 	var rear_load := config.mass_kg*9.8*0.5+config.mass_kg*acceleration*config.center_of_mass.y/config.wheelbase_m
 	rear_load=clampf(rear_load,config.mass_kg*9.8*0.25,config.mass_kg*9.8*0.75)
-	var maximum := rear_load*config.tire_grip
+	var maximum := rear_load*config.tire_grip*surface_grip
 	# Open differential: with a rear wheel off the ground, both receive little traction.
 	var drive := clampf(force,-maximum,maximum) if driven_contacts==2 else 0.0
 	applied_force=0
@@ -57,7 +58,7 @@ func apply(body: VehicleBody3D,wheels: Array[VehicleWheel3D],force: float,brake_
 		# despite its inspector label. Convert N*m -> N -> N*s once per tick.
 		w.brake=torque/config.wheel_radius_m*delta
 		if w.is_in_contact(): applied_force+=w.engine_force
-		w.wheel_friction_slip=config.tire_grip*(0.6 if rear and handbrake>0.1 else 1.0)
+		w.wheel_friction_slip=config.tire_grip*surface_grip*(0.6 if rear and handbrake>0.1 else 1.0)
 	if driven_contacts<2:
 		airborne_omega+=force*config.wheel_radius_m/(config.wheel_inertia*maxi(1,2-driven_contacts))*delta
 		airborne_omega*=exp(-delta*0.3)

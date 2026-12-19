@@ -25,6 +25,15 @@ var headlamps: Array[SpotLight3D] = []
 var wiper_parts: Array[Node3D] = []
 var wipers_on := false
 var wiper_phase := 0.0
+var simple_mode := true
+var people: Node3D
+var weather: Node3D
+var walk_pad: Control
+var entry_button: Button
+var reverse_button: Button
+var weather_button: Button
+var character_button: Button
+var camera_inertia := 0.0
 
 func _ready() -> void:
 	desktop_mode=OS.has_feature("windows") or OS.has_feature("linux") or OS.has_feature("macos")
@@ -35,6 +44,7 @@ func _ready() -> void:
 	car.set_script(preload("res://scripts/car.gd"))
 	add_child(car)
 	for mesh in car.visual.find_children("*","GeometryInstance3D",true,false): mesh.layers=4
+	car.simple_drive=simple_mode
 	car.reset()
 	traffic=Node3D.new()
 	traffic.set_script(preload("res://scripts/traffic.gd"))
@@ -88,10 +98,21 @@ func _ready() -> void:
 	camera.add_child(interior)
 	wheel=interior.wheel
 	interior.visible=false
+	people=Node3D.new()
+	people.set_script(preload("res://scripts/street_life.gd"))
+	people.car=car
+	add_child(people)
+	weather=Node3D.new()
+	weather.set_script(preload("res://scripts/world_weather.gd"))
+	weather.car=car
+	weather.camera=camera
+	weather.sun=sun
+	weather.environment=e
+	add_child(weather)
 	_hud()
 	traffic.set_enabled(settings.traffic_toggle.button_pressed)
 	_apply_quality(settings.quality_toggle.button_pressed)
-	if settings.saved.get_value("driving","automatic",false): car.transmission.toggle(0)
+	if not simple_mode and settings.saved.get_value("driving","automatic",false): car.transmission.toggle(0)
 	settings.transmission_selector.select(car.transmission.mode)
 
 func _hud() -> void:
@@ -156,6 +177,7 @@ func _hud() -> void:
 		for pedal in pedals.values(): pedal.visible=false
 		shifter.visible=false
 		_desktop_controls(layer)
+	_world_buttons(layer)
 	# Settings stays above all driving overlays when opened.
 	layer.move_child(settings,layer.get_child_count()-1)
 
@@ -215,7 +237,10 @@ func _pedal(id: String,value: float) -> void:
 		"clutch": car.clutch_pedal=value
 
 func _settings_visibility() -> void:
-	car.controls_enabled=not settings.visible
+	car.controls_enabled=not settings.visible and not people.on_foot
+	people.input_blocked=settings.visible
+	people.touch.clear()
+	car.reverse_requested=false
 	for pedal in pedals.values():
 		pedal.enabled=not settings.visible
 		if settings.visible: pedal.cancel()
@@ -255,7 +280,13 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.keycode==KEY_H and not event.pressed: car.horn=0.0
 	if event is InputEventKey and event.pressed and not event.echo:
 		var t = car.transmission
-		if event.keycode==KEY_M: t.toggle(car.signed_speed)
+		if simple_mode and event.keycode==KEY_G: _walk_toggle()
+		elif simple_mode and event.keycode==KEY_T: _weather_cycle()
+		elif simple_mode and event.keycode==KEY_Y: _character_cycle()
+		elif people.on_foot and event.keycode==KEY_SPACE: people.jump_requested=true
+		elif people.on_foot and event.keycode!=KEY_ESCAPE: return
+		elif simple_mode and event.keycode in [KEY_M,KEY_P,KEY_R,KEY_N,KEY_F,KEY_E,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]: return
+		elif event.keycode==KEY_M: t.toggle(car.signed_speed)
 		elif event.keycode==KEY_Q: car.turn_signal=0 if car.turn_signal==-1 else -1
 		elif event.keycode==KEY_Z: car.turn_signal=0 if car.turn_signal==1 else 1
 		elif event.keycode==KEY_X: car.hazards=not car.hazards
@@ -276,6 +307,24 @@ func _input(event: InputEvent) -> void:
 		elif event.keycode>=KEY_1 and event.keycode<=KEY_5: t.shift(event.keycode-KEY_0,car.signed_speed)
 
 func _process(delta: float) -> void:
+	if people.on_foot:
+		interior.visible=false
+		gauges.visible=false
+		shifter.visible=false
+		if is_instance_valid(cockpit_overlay): cockpit_overlay.visible=false
+		for button in touch_buttons: button.visible=false
+		for pedal in pedals.values(): pedal.visible=false
+		camera.cull_mask=7
+		var target: Vector3=people.player.global_position+Vector3(0,1.25,0)
+		var desired: Vector3=target+Vector3(0,3,5.7)
+		var ray:=PhysicsRayQueryParameters3D.create(target,desired)
+		ray.exclude=[car.get_rid(),people.player.get_rid()]
+		var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
+		if not hit.is_empty(): desired=hit.position+(target-hit.position).normalized()*0.4
+		camera.global_position=camera.global_position.lerp(desired,minf(1,delta*8))
+		camera.look_at(target)
+		hud.text="ON FOOT | %s | %s | G: enter car" % ["Female" if people.female else "Male",weather.NAMES[weather.mode]]
+		return
 	cockpit=camera_mode==1
 	gauges.visible=camera_mode==2
 	interior.visible=cockpit
@@ -302,17 +351,25 @@ func _process(delta: float) -> void:
 		camera.look_at(target)
 	var t = car.transmission
 	var lug := clampf((car.transmission.config.idle_rpm-t.rpm)/300,0,1) if t.running else 0.0
+	camera_inertia=lerpf(camera_inertia,clampf(car.wheel_physics.acceleration*0.014,-0.10,0.10),minf(delta*5,1))
+	if cockpit: camera.global_position-=car.global_basis.z*camera_inertia
 	camera.global_position+=car.global_basis.y*sin(t.engine.clock*70)*lug*0.012
 	hud.text="%s Â· %d km/h Â· %d RPM Â· %s Â· %d FPS\nClutch %d%% Â· Load %d%% Â· %s\n%s" % [t.display(),roundi(car.linear_velocity.length()*3.6),roundi(t.rpm),t.engine.status(),Engine.get_frames_per_second(),roundi(t.clutch*100),roundi(absf(t.engine.load)*100),"HANDBRAKE" if car.handbrake>0 else ("LOW" if low_quality else "HIGH"),t.message]
-	shifter.visible=t.mode==0 and not desktop_mode
+	if simple_mode:
+		hud.text="%d km/h | %s | %s | %d FPS" % [roundi(car.linear_velocity.length()*3.6),"Reverse" if t.selector=="R" else "Drive",weather.NAMES[weather.mode],Engine.get_frames_per_second()]
+		for id in ["gas","brake"]: pedals[id].visible=not desktop_mode
+	shifter.visible=not simple_mode and t.mode==0 and not desktop_mode
 	if is_instance_valid(cockpit_overlay): cockpit_overlay.visible=cockpit and not settings.visible
 	if t.mode!=0 and pedals.clutch.visible: pedals.clutch.cancel()
-	pedals.clutch.visible=t.mode==0 and not desktop_mode
+	pedals.clutch.visible=not simple_mode and t.mode==0 and not desktop_mode
 	settings.transmission_selector.select(t.mode)
 	for button in touch_buttons:
 		var id: String=button.get_meta("id")
 		if desktop_mode:
 			button.visible=false
+			continue
+		if simple_mode:
+			button.visible=not (id.begins_with("gear") or id.begins_with("auto") or id in ["clutch","mode","start"])
 			continue
 		if id.begins_with("gear") or id=="clutch": button.visible=t.mode==0
 		if id.begins_with("auto"): button.visible=t.mode==1
@@ -321,6 +378,10 @@ func _process(delta: float) -> void:
 
 func _apply_quality(low: bool) -> void:
 	low_quality=low
+	if is_instance_valid(people): people.low=low
+	if is_instance_valid(weather):
+		weather.low=low
+		weather.rain.amount=350 if low else 850
 	if is_instance_valid(interior): interior.set_quality(low)
 	sun.shadow_enabled=not low and settings.shadow_toggle.button_pressed
 	Engine.max_fps=30 if low else 60
@@ -328,12 +389,15 @@ func _apply_quality(low: bool) -> void:
 	get_world_3d().environment.fog_depth_end=185 if low else 420
 	get_world_3d().environment.fog_depth_begin=130 if low else 280
 	get_viewport().msaa_3d=Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
+	if is_instance_valid(weather): weather.apply(weather.mode)
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and is_instance_valid(car):
 		held.clear()
 		if is_instance_valid(shifter): shifter.cancel()
 		car.release_controls()
+		car.reverse_requested=false
+		if is_instance_valid(people): people.touch.clear()
 		for pedal in pedals.values(): pedal.cancel()
 		get_tree().paused=true
 	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]: get_tree().paused=false
@@ -346,6 +410,7 @@ func _desktop_controls(layer: CanvasLayer) -> void:
 	var transmission_button := Button.new()
 	transmission_button.text="Manual / Automatic (M)"
 	bar.add_child(transmission_button)
+	transmission_button.visible=not simple_mode
 	transmission_button.pressed.connect(func():
 		if car.transmission.toggle(car.signed_speed):
 			settings._save("automatic",car.transmission.mode==1)
@@ -360,3 +425,69 @@ func _desktop_controls(layer: CanvasLayer) -> void:
 	desktop_help.add_theme_color_override("font_color",Color(0.94,0.97,1))
 	layer.add_child(desktop_help)
 
+
+func _world_buttons(layer: CanvasLayer) -> void:
+	var bar:=HBoxContainer.new()
+	bar.position=Vector2(15,170)
+	layer.add_child(bar)
+	entry_button=Button.new()
+	entry_button.text="Exit car (G)"
+	bar.add_child(entry_button)
+	entry_button.pressed.connect(_walk_toggle)
+	character_button=Button.new()
+	character_button.text="Male (Y)"
+	bar.add_child(character_button)
+	character_button.pressed.connect(_character_cycle)
+	weather_button=Button.new()
+	weather_button.text="Summer (T)"
+	bar.add_child(weather_button)
+	weather_button.pressed.connect(_weather_cycle)
+	reverse_button=Button.new()
+	reverse_button.text="Reverse (R)"
+	reverse_button.position=Vector2(1010,355)
+	reverse_button.custom_minimum_size=Vector2(135,52)
+	layer.add_child(reverse_button)
+	reverse_button.button_down.connect(func(): car.reverse_requested=true)
+	reverse_button.button_up.connect(func(): car.reverse_requested=false)
+	reverse_button.visible=not desktop_mode
+	walk_pad=Control.new()
+	layer.add_child(walk_pad)
+	walk_pad.hide()
+	for spec in [["up","Up",Vector2(105,440)],["left","Left",Vector2(20,520)],["down","Down",Vector2(105,520)],["right","Right",Vector2(190,520)],["run","Run",Vector2(1000,520)],["jump","Jump",Vector2(1115,520)]]:
+		var key: String=spec[0]
+		var b:=TouchScreenButton.new()
+		var image:=Image.create(80,65,false,Image.FORMAT_RGBA8)
+		image.fill(Color(0.13,0.23,0.30,0.85))
+		b.texture_normal=ImageTexture.create_from_image(image)
+		var shape:=RectangleShape2D.new()
+		shape.size=Vector2(80,65)
+		b.shape=shape
+		b.position=spec[2]
+		walk_pad.add_child(b)
+		var label:=Label.new()
+		label.text=spec[1]
+		label.position=Vector2(12,18)
+		label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		b.add_child(label)
+		b.pressed.connect(func(): people.touch[key]=true; if_jump(key))
+		b.released.connect(func(): people.touch[key]=false)
+
+func if_jump(key: String) -> void:
+	if key=="jump": people.jump_requested=true
+
+func _walk_toggle() -> void:
+	if settings.visible: return
+	car.transmission.message=people.toggle_walk()
+	entry_button.text="Enter car (G)" if people.on_foot else "Exit car (G)"
+	walk_pad.visible=people.on_foot and not desktop_mode
+	reverse_button.visible=not people.on_foot and not desktop_mode
+
+func _character_cycle() -> void:
+	if settings.visible: return
+	people.switch_character()
+	character_button.text="Female (Y)" if people.female else "Male (Y)"
+
+func _weather_cycle() -> void:
+	if settings.visible: return
+	weather.cycle()
+	weather_button.text=weather.NAMES[weather.mode]+" (T)"
