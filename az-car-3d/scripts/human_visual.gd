@@ -1,13 +1,22 @@
 extends Node3D
 # Articulated original placeholder; production rigged assets are not included.
 const G=preload("res://scripts/geometry.gd")
+const Rig=preload("res://scripts/rigged_character.gd")
+var rig: Node3D
 static var sphere: SphereMesh
 var arms: Array[Node3D]=[]
 var legs: Array[Node3D]=[]
 var knees: Array[Node3D]=[]
 var torso: Node3D
 var phase:=0.0
-func setup(female: bool,outfit: Color,skin: Color) -> void:
+func setup(female: bool,outfit: Color,skin: Color,detailed: bool=false) -> void:
+	if detailed:
+		rig=Node3D.new()
+		rig.set_script(Rig)
+		add_child(rig)
+		if rig.setup(female): return
+		rig.free()
+		rig=null
 	if sphere==null:
 		sphere=SphereMesh.new()
 		sphere.radius=0.5
@@ -54,6 +63,9 @@ func _part(parent: Node3D,p: Vector3,size: Vector3,mat: Material) -> void:
 	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(n)
 func animate(delta: float,speed: float,airborne: bool=false) -> void:
+	if is_instance_valid(rig):
+		rig.animate(delta,speed,airborne)
+		return
 	phase+=delta*(2+speed*2.8)
 	var blend:=clampf(speed/2,0,1)
 	var run:=clampf((speed-2)/2.5,0,1)

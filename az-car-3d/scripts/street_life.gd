@@ -1,6 +1,8 @@
 extends Node3D
 const G=preload("res://scripts/geometry.gd")
 const Human=preload("res://scripts/human_visual.gd")
+const Rig=preload("res://scripts/rigged_character.gd")
+var npc_rigs: Array[Node3D]=[]
 var car: VehicleBody3D
 var player: CharacterBody3D
 var avatar: Node3D
@@ -34,13 +36,20 @@ func _ready() -> void:
 		w.setup(i%2==1,Color.from_hsv(float(i%11)/11.0,0.48,0.65),Color(0.64,0.43,0.29).lerp(Color(0.91,0.72,0.56),float(i%5)/4.0))
 		walkers.append(w)
 		phases.append(fposmod(i*0.37,2.0))
+	for sex in [false,true]:
+		var rig:=Node3D.new()
+		rig.set_script(Rig)
+		add_child(rig)
+		rig.setup(sex)
+		rig.set_active(false)
+		npc_rigs.append(rig)
 
 func _make_avatar() -> void:
 	if is_instance_valid(avatar): avatar.free()
 	avatar=Node3D.new()
 	avatar.set_script(Human)
 	player.add_child(avatar)
-	avatar.setup(female,Color(0.15,0.38,0.55) if female else Color(0.37,0.25,0.16),Color(0.71,0.51,0.36))
+	avatar.setup(female,Color(0.15,0.38,0.55) if female else Color(0.37,0.25,0.16),Color(0.71,0.51,0.36),true)
 
 func switch_character() -> void:
 	female=not female
@@ -89,6 +98,7 @@ func _physics_process(delta: float) -> void:
 		w.rotation.y=0 if phases[i]<1 else PI
 		w.visible=w.position.distance_to(focus)<(110 if low else 195) and absf(w.position.z)<935
 		if w.visible: w.animate(delta,speed)
+	_update_detailed_npcs(focus,delta)
 	if not on_foot: return
 	var x:=float(Input.is_key_pressed(KEY_D) or touch.get("right",false))-float(Input.is_key_pressed(KEY_A) or touch.get("left",false))
 	var z:=float(Input.is_key_pressed(KEY_S) or touch.get("down",false))-float(Input.is_key_pressed(KEY_W) or touch.get("up",false))
@@ -106,3 +116,27 @@ func _physics_process(delta: float) -> void:
 		player.rotation.y=lerp_angle(player.rotation.y,atan2(direction.x,direction.z),minf(delta*10,1))
 	avatar.animate(delta,Vector2(player.velocity.x,player.velocity.z).length(),not player.is_on_floor())
 	if player.position.y < -5: player.global_position=car.global_position+Vector3(2.4,0.5,0)
+
+func _update_detailed_npcs(focus: Vector3,delta: float) -> void:
+	# Only two preloaded rig instances; low mode permits one close NPC when driving,
+	# and none while the high-poly playable character is visible.
+	var budget:=0 if low and on_foot else (1 if low else 2)
+	for sex in range(npc_rigs.size()):
+		var rig:=npc_rigs[sex]
+		var nearest:=-1
+		var distance:=25.0
+		if budget>0 and rig.loaded:
+			for i in range(sex,walkers.size(),2):
+				var w:=walkers[i]
+				if not w.visible: continue
+				var d:=w.global_position.distance_to(focus)
+				if d<distance:
+					distance=d
+					nearest=i
+		rig.set_active(nearest>=0)
+		if nearest>=0:
+			var w:=walkers[nearest]
+			rig.global_transform=w.global_transform
+			rig.animate(delta,0.85+float(nearest%5)*0.16)
+			w.hide()
+			budget-=1
