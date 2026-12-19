@@ -35,6 +35,13 @@ var weather_button: Button
 var character_button: Button
 var camera_inertia := 0.0
 var collision_fx: Node3D
+var walk_stick: Node2D
+var look_finger:=-1
+var look_last:=Vector2.ZERO
+var walk_yaw:=0.0
+var walk_pitch:=0.32
+var drive_yaw:=0.0
+var drive_pitch:=0.0
 
 func _ready() -> void:
 	desktop_mode=OS.has_feature("windows") or OS.has_feature("linux") or OS.has_feature("macos")
@@ -247,6 +254,8 @@ func _settings_visibility() -> void:
 	car.controls_enabled=not settings.visible and not people.on_foot
 	people.input_blocked=settings.visible
 	people.touch.clear()
+	_cancel_look()
+	if is_instance_valid(walk_stick): walk_stick.cancel()
 	car.reverse_requested=false
 	for pedal in pedals.values():
 		pedal.enabled=not settings.visible
@@ -283,6 +292,8 @@ func _press(id: String, down: bool) -> void:
 	elif id=="regions": car.transmission.message="Playable: Colombo â€¢ Planned: Kandy hills / Galle coast / rural villages"
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(people) and is_instance_valid(settings) and not settings.visible:
+		if _look_input(event): return
 	if settings.visible and not (event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE): return
 	if event is InputEventKey and event.keycode==KEY_H and not event.pressed: car.horn=0.0
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -323,7 +334,8 @@ func _process(delta: float) -> void:
 		for pedal in pedals.values(): pedal.visible=false
 		camera.cull_mask=7
 		var target: Vector3=people.player.global_position+Vector3(0,1.25,0)
-		var desired: Vector3=target+Vector3(0,3,5.7)
+		people.move_yaw=walk_yaw
+		var desired: Vector3=target+Vector3(sin(walk_yaw)*cos(walk_pitch),sin(walk_pitch),cos(walk_yaw)*cos(walk_pitch))*6.1
 		var ray:=PhysicsRayQueryParameters3D.create(target,desired)
 		ray.exclude=[car.get_rid(),people.player.get_rid()]
 		var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
@@ -337,18 +349,21 @@ func _process(delta: float) -> void:
 	interior.visible=cockpit
 	if cockpit:
 		camera.global_position=car.to_global(Vector3(0.42,1.58,0.5))
-		camera.look_at(camera.global_position+car.global_basis.z*10,car.global_basis.y)
+		var gaze:=Vector3(sin(drive_yaw)*cos(drive_pitch),sin(drive_pitch),cos(drive_yaw)*cos(drive_pitch))
+		camera.look_at(camera.global_position+car.global_basis*gaze*10,car.global_basis.y)
 		car.visual.visible=true
 		camera.cull_mask=3
 	elif camera_mode==2:
 		camera.cull_mask=7
 		car.visual.visible=true
 		camera.global_position=car.to_global(Vector3(0,1.32,1.15))
-		camera.look_at(camera.global_position+car.global_basis.z*20,car.global_basis.y)
+		var gaze:=Vector3(sin(drive_yaw)*cos(drive_pitch),sin(drive_pitch),cos(drive_yaw)*cos(drive_pitch))
+		camera.look_at(camera.global_position+car.global_basis*gaze*20,car.global_basis.y)
 	else:
 		camera.cull_mask=7
 		car.visual.visible=true
-		var desired := car.to_global(Vector3(0,4.1,-8.5))
+		var orbit:=Vector3(-sin(drive_yaw)*cos(0.30+drive_pitch),sin(0.30+drive_pitch),-cos(drive_yaw)*cos(0.30+drive_pitch))*8.8
+		var desired := car.to_global(Vector3(0,1.2,0)+orbit)
 		var target := car.global_position+Vector3(0,1.2,0)
 		var query := PhysicsRayQueryParameters3D.create(target,desired)
 		query.exclude=[car.get_rid()]
@@ -408,6 +423,8 @@ func _notification(what: int) -> void:
 		car.release_controls()
 		car.reverse_requested=false
 		if is_instance_valid(people): people.touch.clear()
+		_cancel_look()
+		if is_instance_valid(walk_stick): walk_stick.cancel()
 		for pedal in pedals.values(): pedal.cancel()
 		get_tree().paused=true
 	elif what in [NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_APPLICATION_RESUMED]: get_tree().paused=false
@@ -463,7 +480,12 @@ func _world_buttons(layer: CanvasLayer) -> void:
 	walk_pad=Control.new()
 	layer.add_child(walk_pad)
 	walk_pad.hide()
-	for spec in [["up","Up",Vector2(105,440)],["left","Left",Vector2(20,520)],["down","Down",Vector2(105,520)],["right","Right",Vector2(190,520)],["run","Run",Vector2(1000,520)],["jump","Jump",Vector2(1115,520)]]:
+	walk_stick=Node2D.new()
+	walk_stick.set_script(preload("res://scripts/ui/walk_joystick.gd"))
+	walk_stick.position=Vector2(135,560)
+	walk_pad.add_child(walk_stick)
+	walk_stick.changed.connect(func(value: Vector2): people.move_stick=value)
+	for spec in [["run","Run",Vector2(1000,520)],["jump","Jump",Vector2(1115,520)]]:
 		var key: String=spec[0]
 		var b:=TouchScreenButton.new()
 		var image:=Image.create(80,65,false,Image.FORMAT_RGBA8)
@@ -489,7 +511,18 @@ func if_jump(key: String) -> void:
 
 func _walk_toggle() -> void:
 	if settings.visible: return
+	var was_on_foot: bool=people.on_foot
 	car.transmission.message=people.toggle_walk()
+	if was_on_foot!=people.on_foot:
+		_cancel_look()
+		walk_stick.cancel()
+		if people.on_foot:
+			walk_yaw=car.global_rotation.y+PI
+			walk_pitch=0.32
+			people.move_yaw=walk_yaw
+		else:
+			drive_yaw=0.0
+			drive_pitch=0.0
 	entry_button.text="Enter car (G)" if people.on_foot else "Exit car (G)"
 	walk_pad.visible=people.on_foot and not desktop_mode
 	reverse_button.visible=not people.on_foot and not desktop_mode
@@ -503,3 +536,41 @@ func _weather_cycle() -> void:
 	if settings.visible: return
 	weather.cycle()
 	weather_button.text=weather.NAMES[weather.mode]+" (T)"
+
+func _cancel_look() -> void:
+	look_finger=-1
+
+func _look_input(event: InputEvent) -> bool:
+	# Separate finger ownership from the left thumbstick, pedals and action buttons.
+	var screen:=get_viewport().get_visible_rect().size
+	if event is InputEventScreenTouch:
+		if not event.pressed and event.index==look_finger:
+			_cancel_look()
+			return true
+		if event.pressed and look_finger==-1:
+			var p: Vector2=event.position
+			var free:=p.x>screen.x*0.42 and p.x<screen.x*0.91 and p.y>screen.y*0.30 and p.y<screen.y*0.70
+			if not people.on_foot: free=free and p.x<screen.x*0.76 and p.y<screen.y*0.57
+			if free:
+				look_finger=event.index
+				look_last=p
+				get_viewport().set_input_as_handled()
+				return true
+	elif event is InputEventScreenDrag and event.index==look_finger:
+		var movement: Vector2=event.position-look_last
+		look_last=event.position
+		_rotate_look(movement)
+		get_viewport().set_input_as_handled()
+		return true
+	elif event is InputEventMouseMotion and event.button_mask&MOUSE_BUTTON_MASK_RIGHT:
+		_rotate_look(event.relative)
+		return true
+	return false
+
+func _rotate_look(movement: Vector2) -> void:
+	if people.on_foot:
+		walk_yaw=wrapf(walk_yaw-movement.x*0.005,-PI,PI)
+		walk_pitch=clampf(walk_pitch+movement.y*0.004,-0.10,1.12)
+	else:
+		drive_yaw=wrapf(drive_yaw-movement.x*0.005,-PI,PI)
+		drive_pitch=clampf(drive_pitch+movement.y*0.004,-0.20,0.72)

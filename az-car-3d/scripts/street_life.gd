@@ -20,6 +20,8 @@ var low:=true
 var input_blocked:=false
 var touch: Dictionary={}
 var jump_requested:=false
+var move_stick:=Vector2.ZERO
+var move_yaw:=0.0
 
 func _ready() -> void:
 	player=CharacterBody3D.new()
@@ -89,6 +91,7 @@ func toggle_walk() -> String:
 	player.hide()
 	if is_instance_valid(avatar.rig): avatar.rig.set_active(false)
 	touch.clear()
+	move_stick=Vector2.ZERO
 	car.controls_enabled=true
 	car.handbrake=0
 	return "Driving"
@@ -118,7 +121,9 @@ func _physics_process(delta: float) -> void:
 	if not on_foot: return
 	var x:=float(Input.is_key_pressed(KEY_D) or touch.get("right",false))-float(Input.is_key_pressed(KEY_A) or touch.get("left",false))
 	var z:=float(Input.is_key_pressed(KEY_S) or touch.get("down",false))-float(Input.is_key_pressed(KEY_W) or touch.get("up",false))
-	var direction:=Vector3(x,0,z).normalized() if not input_blocked else Vector3.ZERO
+	var movement:=Vector2(x,z)+move_stick
+	movement=movement.limit_length(1.0)
+	var direction:=Basis(Vector3.UP,move_yaw)*Vector3(movement.x,0,movement.y) if not input_blocked else Vector3.ZERO
 	var speed:=4.8 if Input.is_key_pressed(KEY_SHIFT) or touch.get("run",false) else 2.0
 	player.velocity.x=move_toward(player.velocity.x,direction.x*speed,delta*12)
 	player.velocity.z=move_toward(player.velocity.z,direction.z*speed,delta*12)

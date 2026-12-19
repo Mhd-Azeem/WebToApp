@@ -118,8 +118,13 @@ func ratio(_speed: float = 0.0) -> float:
 func update(delta: float,speed: float,gas: float,measured_wheel_omega: float = NAN,grounded: bool = true) -> float:
 	var wheel_omega := speed/config.wheel_radius_m if is_nan(measured_wheel_omega) else measured_wheel_omega
 	if continuous_drive and selector=="D":
-		var target_ratio := clampf(lerpf(2600.0,5100.0,gas)*TAU/60.0/maxf(absf(wheel_omega)*config.final_drive,0.1),0.97,5.34)
-		continuous_ratio=move_toward(continuous_ratio,target_ratio,delta*2.8)
+		# Continuous ratio, with a rising power target during acceleration and lower cruise/overrun RPM.
+		var road_speed:=absf(speed)
+		var cruise_rpm:=clampf(1050.0+road_speed*30.0,1050.0,2800.0)
+		var power_rpm:=clampf(2550.0+road_speed*65.0,2550.0,5400.0)
+		var target_rpm:=lerpf(cruise_rpm,power_rpm,pow(clampf(gas,0.0,1.0),0.75))
+		var target_ratio := clampf(target_rpm*TAU/60.0/maxf(absf(wheel_omega)*config.final_drive,0.1),0.97,5.34)
+		continuous_ratio=move_toward(continuous_ratio,target_ratio,delta*2.2)
 	if not continuous_drive and mode==Mode.AUTOMATIC and selector=="D" and shift_timer<=0 and engine.running:
 		var next := automatic.schedule(delta,auto_gear,rpm,gas,engine.load,speed,wheel_omega)
 		if next!=auto_gear:
