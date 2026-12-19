@@ -2,7 +2,7 @@ name: AZ Car 3D Android character preview
 on:
   push:
     branches: [feature/az-car-3d-dense-city-20261219]
-    paths: ['az-car-3d/assets/characters/**', '.github/workflows/az-car-3d-android-characters.yml']
+    paths: ['az-car-3d/**', '.github/workflows/az-car-3d-android-characters.yml']
   workflow_dispatch:
 permissions:
   contents: read
