@@ -2,7 +2,7 @@ name: AZ Car 3D Android character preview
 on:
   push:
     branches: [feature/az-car-3d-dense-city-20261219]
-    paths: ['az-car-3d/assets/characters/**']
+    paths: ['az-car-3d/assets/characters/male_rigged.glb', 'az-car-3d/assets/characters/female_rigged.glb']
   workflow_dispatch:
 permissions:
   contents: read
