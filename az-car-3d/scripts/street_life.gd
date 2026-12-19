@@ -2,6 +2,12 @@ extends Node3D
 const G=preload("res://scripts/geometry.gd")
 const Human=preload("res://scripts/human_visual.gd")
 const Rig=preload("res://scripts/rigged_character.gd")
+const Impact=preload("res://scripts/collision_math.gd")
+var traffic: Node3D
+var effects: Node3D
+var previous_vehicles: Dictionary={}
+var fallen: Dictionary={}
+const MAX_FALLEN:=6
 var npc_rigs: Array[Node3D]=[]
 var car: VehicleBody3D
 var player: CharacterBody3D
@@ -81,11 +87,13 @@ func toggle_walk() -> String:
 	return "Driving"
 
 func _physics_process(delta: float) -> void:
+	_recover_fallen(delta)
 	var focus:=player.global_position if on_foot else car.global_position
 	var center:=floori((focus.z+40)/80)*80
 	var count:=28 if low else 64
 	for i in range(walkers.size()):
 		var w:=walkers[i]
+		if fallen.has(i): continue
 		if i>=count:
 			w.hide()
 			continue
@@ -98,6 +106,7 @@ func _physics_process(delta: float) -> void:
 		w.rotation.y=0 if phases[i]<1 else PI
 		w.visible=w.position.distance_to(focus)<(110 if low else 195) and absf(w.position.z)<935
 		if w.visible: w.animate(delta,speed)
+	_check_vehicle_hits(delta)
 	_update_detailed_npcs(focus,delta)
 	if not on_foot: return
 	var x:=float(Input.is_key_pressed(KEY_D) or touch.get("right",false))-float(Input.is_key_pressed(KEY_A) or touch.get("left",false))
@@ -128,7 +137,7 @@ func _update_detailed_npcs(focus: Vector3,delta: float) -> void:
 		if budget>0 and rig.loaded:
 			for i in range(sex,walkers.size(),2):
 				var w:=walkers[i]
-				if not w.visible: continue
+				if not w.visible or fallen.has(i): continue
 				var d:=w.global_position.distance_to(focus)
 				if d<distance:
 					distance=d
@@ -140,3 +149,83 @@ func _update_detailed_npcs(focus: Vector3,delta: float) -> void:
 			rig.animate(delta,0.85+float(nearest%5)*0.16)
 			w.hide()
 			budget-=1
+
+func _check_vehicle_hits(delta: float) -> void:
+	var vehicles: Array[Node3D]=[car]
+	if is_instance_valid(traffic) and traffic.enabled:
+		for v in traffic.vehicles: vehicles.append(v)
+	var next: Dictionary={}
+	for vehicle in vehicles:
+		var id:=vehicle.get_instance_id()
+		var now:=vehicle.global_position
+		var old: Vector3=previous_vehicles.get(id,now)
+		next[id]=now
+		if not previous_vehicles.has(id): continue
+		var movement:=now-old
+		if movement.length()>15.0: continue
+		var velocity:=movement/maxf(delta,0.001)
+		var speed:=Vector2(velocity.x,velocity.z).length()
+		if speed<2.0: continue
+		var half_length:=2.15
+		var half_width:=1.0
+		if vehicle!=car and vehicle.get_child_count()>1:
+			var model:=vehicle.get_child(1)
+			if model.get_meta("vehicle_type","")=="bus": half_length=3.2
+		for i in range(walkers.size()):
+			if fallen.size()>=MAX_FALLEN: break
+			var w:=walkers[i]
+			if fallen.has(i) or not w.visible or w.global_position.distance_to(now)>18.0: continue
+			if Impact.swept_hit(w.global_position,old,now,vehicle.global_basis.z,half_width,half_length):
+				_knockdown(i,vehicle,velocity,speed)
+	previous_vehicles=next
+
+func _knockdown(index: int,vehicle: Node3D,velocity: Vector3,speed: float) -> void:
+	var w:=walkers[index]
+	var body:=RigidBody3D.new()
+	body.mass=75.0
+	body.collision_layer=0
+	body.collision_mask=1
+	body.continuous_cd=true
+	body.linear_damp=0.5
+	body.angular_damp=1.2
+	var mat:=PhysicsMaterial.new()
+	mat.bounce=0.06
+	mat.friction=0.85
+	body.physics_material_override=mat
+	var shape:=CollisionShape3D.new()
+	var capsule:=CapsuleShape3D.new()
+	capsule.radius=0.27
+	capsule.height=1.65
+	shape.shape=capsule
+	body.add_child(shape)
+	add_child(body)
+	body.global_position=w.global_position+Vector3(0,0.83,0)
+	body.rotation.y=w.rotation.y
+	if vehicle is PhysicsBody3D: body.add_collision_exception_with(vehicle)
+	body.add_collision_exception_with(car)
+	w.reparent(body,false)
+	w.position=Vector3(0,-0.83,0)
+	w.rotation=Vector3.ZERO
+	w.animate(0.08,0.0,true)
+	body.linear_velocity=Impact.launch_velocity(velocity)
+	var spin:=Vector3(velocity.z,0.25,-velocity.x).normalized()
+	body.angular_velocity=spin*clampf(speed*0.22,1.2,6.0)
+	fallen[index]={"body":body,"age":0.0}
+	if is_instance_valid(effects): effects.pedestrian_hit(body.global_position,velocity.normalized(),speed)
+	if vehicle==car:
+		# Small momentum loss from a much lighter body, bounded independently of FPS.
+		car.apply_central_impulse(-velocity.normalized()*minf(75.0*speed*0.3,700.0))
+		car.impact_shake=maxf(car.impact_shake,minf(speed*0.012,0.24))
+
+func _recover_fallen(delta: float) -> void:
+	for index in fallen.keys():
+		var entry: Dictionary=fallen[index]
+		var body: RigidBody3D=entry["body"]
+		entry["age"]+=delta
+		if entry["age"]<7.0 and body.global_position.y>-5.0: continue
+		var w:=walkers[index]
+		w.reparent(self,false)
+		w.rotation=Vector3.ZERO
+		w.hide()
+		body.queue_free()
+		fallen.erase(index)

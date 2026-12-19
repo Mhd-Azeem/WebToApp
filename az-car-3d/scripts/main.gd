@@ -34,6 +34,7 @@ var reverse_button: Button
 var weather_button: Button
 var character_button: Button
 var camera_inertia := 0.0
+var collision_fx: Node3D
 
 func _ready() -> void:
 	desktop_mode=OS.has_feature("windows") or OS.has_feature("linux") or OS.has_feature("macos")
@@ -101,7 +102,13 @@ func _ready() -> void:
 	people=Node3D.new()
 	people.set_script(preload("res://scripts/street_life.gd"))
 	people.car=car
+	people.traffic=traffic
 	add_child(people)
+	collision_fx=Node3D.new()
+	collision_fx.set_script(preload("res://scripts/collision_effects.gd"))
+	collision_fx.car=car
+	add_child(collision_fx)
+	people.effects=collision_fx
 	weather=Node3D.new()
 	weather.set_script(preload("res://scripts/world_weather.gd"))
 	weather.car=car
@@ -354,6 +361,8 @@ func _process(delta: float) -> void:
 	camera_inertia=lerpf(camera_inertia,clampf(car.wheel_physics.acceleration*0.014,-0.10,0.10),minf(delta*5,1))
 	if cockpit: camera.global_position-=car.global_basis.z*camera_inertia
 	camera.global_position+=car.global_basis.y*sin(t.engine.clock*70)*lug*0.012
+	if car.impact_shake>0.001:
+		camera.global_position+=Vector3(sin(t.engine.clock*89),cos(t.engine.clock*113),0)*car.impact_shake*0.14
 	hud.text="%s Â· %d km/h Â· %d RPM Â· %s Â· %d FPS\nClutch %d%% Â· Load %d%% Â· %s\n%s" % [t.display(),roundi(car.linear_velocity.length()*3.6),roundi(t.rpm),t.engine.status(),Engine.get_frames_per_second(),roundi(t.clutch*100),roundi(absf(t.engine.load)*100),"HANDBRAKE" if car.handbrake>0 else ("LOW" if low_quality else "HIGH"),t.message]
 	if simple_mode:
 		hud.text="%d km/h | %s | %s | %d FPS" % [roundi(car.linear_velocity.length()*3.6),"Reverse" if t.selector=="R" else "Drive",weather.NAMES[weather.mode],Engine.get_frames_per_second()]
@@ -379,6 +388,7 @@ func _process(delta: float) -> void:
 func _apply_quality(low: bool) -> void:
 	low_quality=low
 	if is_instance_valid(people): people.low=low
+	if is_instance_valid(collision_fx): collision_fx.low=low
 	if is_instance_valid(weather):
 		weather.low=low
 		weather.rain.amount=350 if low else 850

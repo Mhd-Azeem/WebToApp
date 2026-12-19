@@ -72,7 +72,12 @@ func _physics_process(delta: float) -> void:
 		var query := PhysicsRayQueryParameters3D.create(body.position+Vector3(0,0.8,0)+direction*2.2,body.position+Vector3(0,0.8,0)+direction*(7+speeds[i]*1.5))
 		query.exclude=[body.get_rid()]
 		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty(): desired=0
-		if is_instance_valid(player) and body.position.distance_to(player.position)<9: desired=0
+		if is_instance_valid(player):
+			var gap:=player.position-body.position
+			var ahead:=gap.dot(direction)
+			var lateral:=absf(gap.dot(Vector3(-direction.z,0,direction.x)))
+			if ahead>0.0 and lateral<2.7:
+				desired=minf(desired,sqrt(maxf(0.0,2.0*4.5*(ahead-5.0))))
 		speeds[i]=move_toward(speeds[i],desired,delta*(8 if desired==0 else 2))
 		var movement := body.move_and_collide(direction*speeds[i]*delta)
 		if movement!=null: speeds[i]=0.0

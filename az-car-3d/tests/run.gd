@@ -1,11 +1,15 @@
 extends SceneTree
 const T = preload("res://scripts/transmission.gd")
+const Impact = preload("res://scripts/collision_math.gd")
 var failures := 0
 func check(ok: bool, message: String) -> void:
 	if not ok:
 		failures+=1
 		push_error(message)
 func _initialize() -> void:
+	check(Impact.swept_hit(Vector3(0,0,2),Vector3(0,0,-3),Vector3(0,0,3),Vector3.FORWARD,1.0,2.1),"Swept car footprint detects fast pedestrian crossing")
+	check(not Impact.swept_hit(Vector3(4,0,2),Vector3(0,0,-3),Vector3(0,0,3),Vector3.FORWARD,1.0,2.1),"Swept footprint rejects pedestrians outside vehicle")
+	check(Impact.launch_velocity(Vector3(0,0,12)).length()>Impact.launch_velocity(Vector3(0,0,3)).length(),"Faster impacts produce larger bounded knockback")
 	var mechanical := preload("res://tests/drivetrain_checks.gd").new()
 	failures+=mechanical.run()
 	call_deferred("world_test")

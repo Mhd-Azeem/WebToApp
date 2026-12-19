@@ -25,6 +25,11 @@ var fuel_litres := 45.0
 var turn_signal := 0
 var hazards := false
 var high_beams := false
+var pending_impact_speed:=0.0
+var pending_impact_position:=Vector3.ZERO
+var pending_impact_normal:=Vector3.UP
+var impact_damage:=0.0
+var impact_shake:=0.0
 
 func _ready() -> void:
 	if vehicle_configuration!=null:
@@ -33,6 +38,12 @@ func _ready() -> void:
 	mass = transmission.config.mass_kg
 	collision_mask=3
 	continuous_cd=true
+	contact_monitor=true
+	max_contacts_reported=8
+	var contact_material:=PhysicsMaterial.new()
+	contact_material.friction=0.65
+	contact_material.bounce=0.03
+	physics_material_override=contact_material
 	# Replace Godot's default linear damping: road/air resistance is explicit.
 	linear_damp_mode=RigidBody3D.DAMP_MODE_REPLACE
 	linear_damp=0
@@ -67,6 +78,7 @@ func _ready() -> void:
 			Coupe.wheel(w,x)
 
 func _physics_process(delta: float) -> void:
+	impact_shake=move_toward(impact_shake,0.0,delta*2.5)
 	signed_speed = linear_velocity.dot(global_basis.z)
 	var t := maxf(gas,float(Input.is_key_pressed(KEY_W)))
 	var b := maxf(pedal_brake,float(Input.is_key_pressed(KEY_S)))
@@ -99,6 +111,7 @@ func _physics_process(delta: float) -> void:
 	steering = move_toward(steering,target_steer,delta*(4.2 if is_zero_approx(steer_input) else 3.4))
 	var wheel_omega := wheel_physics.feedback(wheels,signed_speed,delta)
 	drive_force=transmission.update(delta,signed_speed,t,wheel_omega,wheel_physics.driven_contacts==2)
+	if simple_drive: drive_force*=lerpf(1.0,0.65,impact_damage)
 	wheel_physics.apply(self,wheels,drive_force,b,handbrake,transmission.mode==Transmission.Mode.AUTOMATIC and transmission.selector=="P",delta)
 	if wheel_physics.grounded:
 		apply_central_force(-global_basis.y*minf(500,signed_speed*signed_speed*transmission.config.downforce_coefficient))
@@ -110,6 +123,9 @@ func reset() -> void:
 	position=Vector3(-3.5,1.0,120)
 	rotation=Vector3(0,PI,0)
 	transmission.reset()
+	impact_damage=0.0
+	impact_shake=0.0
+	pending_impact_speed=0.0
 	if simple_drive:
 		transmission.mode=Transmission.Mode.AUTOMATIC
 		transmission.selector="D"
@@ -129,3 +145,18 @@ func release_controls() -> void:
 
 
 
+
+func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+	# Real solver impulses, not a second artificial bounce. Ignore normal ground loads.
+	for i in range(state.get_contact_count()):
+		var normal:=state.get_contact_local_normal(i)
+		if absf(normal.y)>0.72: continue
+		var impulse:=state.get_contact_impulse(i).length()
+		var severity:=impulse/maxf(mass,1.0)
+		if severity<1.8: continue
+		if severity>pending_impact_speed:
+			pending_impact_speed=severity
+			pending_impact_position=state.get_contact_local_position(i)
+			pending_impact_normal=normal
+		impact_shake=maxf(impact_shake,clampf(severity*0.045,0.0,0.55))
+		if simple_drive: impact_damage=clampf(impact_damage+maxf(0,severity-3.0)*0.014,0,1)
