@@ -18,6 +18,25 @@ func world_test() -> void:
 	root.add_child(scene)
 	check(scene.car.simple_drive and scene.car.transmission.continuous_drive,"Gearless driving is the default")
 	check(scene.people.walkers.size()==64,"Pedestrian pool initialized")
+	check(scene.car.steering_target(1.0,14.0)>0.28,"City-speed steering remains responsive")
+	check(scene.car.steering_target(1.0,50.0)<0.08,"Highway steering tapers for stability")
+	check(is_equal_approx(scene.car.steering_target(1.0,14.0),scene.car.steering_target(1.0,-14.0)),"Reverse steering uses the same speed sensitivity")
+	scene.camera_mode=0
+	scene._cycle_camera()
+	check(scene.camera_mode==2,"Simple driving camera cycles to close chase")
+	scene._cycle_camera()
+	check(scene.camera_mode==1,"Simple driving camera cycles to first person")
+	scene._cycle_camera()
+	check(scene.camera_mode==0,"Simple driving camera returns to long chase")
+	scene.people.on_foot=true
+	scene.walk_camera_mode=0
+	scene._cycle_camera()
+	check(scene.walk_camera_mode==2 and scene.camera_mode==0,"Walking has independent close chase")
+	scene._cycle_camera()
+	check(scene.walk_camera_mode==1,"Walking camera cycles to first person")
+	scene._cycle_camera()
+	check(scene.walk_camera_mode==0,"Walking camera returns to long chase")
+	scene.people.on_foot=false
 	scene.weather.apply(3)
 	check(scene.car.wheel_physics.surface_grip<1.0,"Rain reduces tire grip")
 	scene.weather.apply(0)

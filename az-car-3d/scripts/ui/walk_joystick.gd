@@ -2,7 +2,7 @@ extends Node2D
 signal changed(value: Vector2)
 const RADIUS:=68.0
 const TRAVEL:=48.0
-const DEADZONE:=0.13
+const DEADZONE:=0.07
 var finger:=-1
 var knob:=Vector2.ZERO
 var value:=Vector2.ZERO

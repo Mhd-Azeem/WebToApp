@@ -22,11 +22,19 @@ var touch: Dictionary={}
 var jump_requested:=false
 var move_stick:=Vector2.ZERO
 var move_yaw:=0.0
+const WALK_SPEED:=2.0
+const RUN_SPEED:=4.8
+const GROUND_ACCEL:=22.0
+const GROUND_STOP:=30.0
+const AIR_ACCEL:=5.0
 
 func _ready() -> void:
 	player=CharacterBody3D.new()
 	player.collision_layer=0
 	player.collision_mask=3
+	player.floor_snap_length=0.28
+	player.floor_stop_on_slope=true
+	player.floor_constant_speed=true
 	var collider:=CollisionShape3D.new()
 	var capsule:=CapsuleShape3D.new()
 	capsule.radius=0.25
@@ -124,9 +132,14 @@ func _physics_process(delta: float) -> void:
 	var movement:=Vector2(x,z)+move_stick
 	movement=movement.limit_length(1.0)
 	var direction:=Basis(Vector3.UP,move_yaw)*Vector3(movement.x,0,movement.y) if not input_blocked else Vector3.ZERO
-	var speed:=4.8 if Input.is_key_pressed(KEY_SHIFT) or touch.get("run",false) else 2.0
-	player.velocity.x=move_toward(player.velocity.x,direction.x*speed,delta*12)
-	player.velocity.z=move_toward(player.velocity.z,direction.z*speed,delta*12)
+	var speed:=RUN_SPEED if Input.is_key_pressed(KEY_SHIFT) or touch.get("run",false) else WALK_SPEED
+	var horizontal:=Vector2(player.velocity.x,player.velocity.z)
+	var target_velocity:=Vector2(direction.x,direction.z)*speed
+	var rate:=AIR_ACCEL if not player.is_on_floor() else (GROUND_STOP if target_velocity.length_squared()<0.001 or horizontal.dot(target_velocity)<0.0 else GROUND_ACCEL)
+	# Limit acceleration as a vector so diagonal movement is not faster.
+	horizontal=horizontal.move_toward(target_velocity,rate*delta)
+	player.velocity.x=horizontal.x
+	player.velocity.z=horizontal.y
 	if player.is_on_floor():
 		player.velocity.y=-0.1
 		if jump_requested and not input_blocked: player.velocity.y=4.8
@@ -134,8 +147,9 @@ func _physics_process(delta: float) -> void:
 	jump_requested=false
 	player.move_and_slide()
 	if direction.length_squared()>0.01:
-		player.rotation.y=lerp_angle(player.rotation.y,atan2(direction.x,direction.z),minf(delta*10,1))
-	avatar.animate(delta,Vector2(player.velocity.x,player.velocity.z).length(),not player.is_on_floor())
+		player.rotation.y=rotate_toward(player.rotation.y,atan2(direction.x,direction.z),delta*18.0)
+	var actual:=player.get_real_velocity()
+	avatar.animate(delta,Vector2(actual.x,actual.z).length(),not player.is_on_floor())
 	if player.position.y < -5: player.global_position=car.global_position+Vector3(2.4,0.5,0)
 
 func _update_detailed_npcs(focus: Vector3,delta: float) -> void:

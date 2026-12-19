@@ -107,8 +107,9 @@ func _physics_process(delta: float) -> void:
 	transmission.clutch=move_toward(transmission.clutch,c,delta*7.0)
 	var steer_input := turn + float(Input.is_key_pressed(KEY_A))-float(Input.is_key_pressed(KEY_D))
 	if not controls_enabled: steer_input=0
-	var target_steer := clampf(steer_input,-1,1)*0.62/(1+signed_speed*signed_speed*0.014)
-	steering = move_toward(steering,target_steer,delta*(4.2 if is_zero_approx(steer_input) else 3.4))
+	var target_steer := steering_target(steer_input,signed_speed)
+	# Faster input response and self-centering, without overriding tire forces.
+	steering = move_toward(steering,target_steer,delta*(10.5 if is_zero_approx(steer_input) else 8.5))
 	var wheel_omega := wheel_physics.feedback(wheels,signed_speed,delta)
 	drive_force=transmission.update(delta,signed_speed,t,wheel_omega,wheel_physics.driven_contacts==2)
 	if simple_drive: drive_force*=lerpf(1.0,0.65,impact_damage)
@@ -117,9 +118,15 @@ func _physics_process(delta: float) -> void:
 		apply_central_force(-global_basis.y*minf(500,signed_speed*signed_speed*transmission.config.downforce_coefficient))
 	if position.y < -5: reset()
 
+func steering_target(input: float,speed: float) -> float:
+	# Speed is m/s. Preserve maneuverability in city traffic and taper at highway speed.
+	var falloff:=0.006 if simple_drive else 0.014
+	return clampf(input,-1.0,1.0)*0.64/(1.0+speed*speed*falloff)
+
 func reset() -> void:
 	linear_velocity=Vector3.ZERO
 	angular_velocity=Vector3.ZERO
+	steering=0.0
 	position=Vector3(-3.5,1.0,120)
 	rotation=Vector3(0,PI,0)
 	transmission.reset()
