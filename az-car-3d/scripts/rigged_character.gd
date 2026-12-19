@@ -2,12 +2,16 @@ extends Node3D
 # Runtime adapter for the supplied self-contained, rigged male and female GLBs.
 const MALE := "res://assets/characters/male_rigged.glb"
 const FEMALE := "res://assets/characters/female_rigged.glb"
+const MAIN_MALE := "res://assets/characters/main_male.glb"
+const MAIN_FEMALE := "res://assets/characters/main_female.glb"
 static var scenes: Dictionary = {}
 var animation: AnimationPlayer
 var current_clip := ""
 var loaded := false
-func setup(female: bool) -> bool:
-	var path := FEMALE if female else MALE
+var source_path := ""
+func setup(female: bool, playable: bool=false) -> bool:
+	var path := (MAIN_FEMALE if female else MAIN_MALE) if playable else (FEMALE if female else MALE)
+	source_path=path
 	if not ResourceLoader.exists(path, "PackedScene"): return false
 	if not scenes.has(path): scenes[path]=load(path)
 	var packed := scenes[path] as PackedScene

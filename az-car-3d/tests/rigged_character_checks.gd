@@ -7,8 +7,12 @@ func check_assets() -> void:
 		var rig:=Node3D.new()
 		rig.set_script(Rig)
 		root.add_child(rig)
-		if not rig.setup(female):
+		if not rig.setup(female,true):
 			push_error("Character asset or animation missing")
+			quit(1)
+			return
+		if rig.source_path!=(Rig.MAIN_FEMALE if female else Rig.MAIN_MALE):
+			push_error("Playable character must use new main asset")
 			quit(1)
 			return
 		for clip in ["Idle","Walk","Run","Jump"]:

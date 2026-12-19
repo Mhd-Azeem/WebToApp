@@ -2,7 +2,7 @@ name: AZ Car 3D Android character preview
 on:
   push:
     branches: [feature/az-car-3d-dense-city-20261219]
-    paths: ['az-car-3d/assets/characters/male_rigged.glb', 'az-car-3d/assets/characters/female_rigged.glb']
+    paths: ['az-car-3d/assets/characters/main_male.glb', 'az-car-3d/assets/characters/main_female.glb']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,8 +20,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Require both supplied character assets
         run: |
-          test -s az-car-3d/assets/characters/male_rigged.glb
-          test -s az-car-3d/assets/characters/female_rigged.glb
+          test -s az-car-3d/assets/characters/main_male.glb
+          test -s az-car-3d/assets/characters/main_female.glb
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

@@ -56,6 +56,11 @@ func _make_avatar() -> void:
 	avatar.set_script(Human)
 	player.add_child(avatar)
 	avatar.setup(female,Color(0.15,0.38,0.55) if female else Color(0.37,0.25,0.16),Color(0.71,0.51,0.36),true)
+	var collider := player.get_child(0) as CollisionShape3D
+	var capsule := collider.shape as CapsuleShape3D
+	capsule.height=1.73 if female else 1.84
+	collider.position.y=capsule.height*0.5
+	if is_instance_valid(avatar.rig): avatar.rig.set_active(on_foot)
 
 func switch_character() -> void:
 	female=not female
@@ -74,6 +79,7 @@ func toggle_walk() -> String:
 		player.rotation.y=car.rotation.y
 		player.show()
 		on_foot=true
+		if is_instance_valid(avatar.rig): avatar.rig.set_active(true)
 		car.handbrake=1
 		car.release_controls()
 		car.controls_enabled=false
@@ -81,6 +87,7 @@ func toggle_walk() -> String:
 	if player.global_position.distance_to(car.global_position)>5: return "Return to the car first."
 	on_foot=false
 	player.hide()
+	if is_instance_valid(avatar.rig): avatar.rig.set_active(false)
 	touch.clear()
 	car.controls_enabled=true
 	car.handbrake=0

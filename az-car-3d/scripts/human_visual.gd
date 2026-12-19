@@ -14,7 +14,7 @@ func setup(female: bool,outfit: Color,skin: Color,detailed: bool=false) -> void:
 		rig=Node3D.new()
 		rig.set_script(Rig)
 		add_child(rig)
-		if rig.setup(female): return
+		if rig.setup(female,true): return
 		rig.free()
 		rig=null
 	if sphere==null:
