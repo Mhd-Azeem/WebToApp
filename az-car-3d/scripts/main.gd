@@ -469,7 +469,9 @@ func _world_buttons(layer: CanvasLayer) -> void:
 		label.position=Vector2(12,18)
 		label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		b.add_child(label)
-		b.pressed.connect(func(): people.touch[key]=true; if_jump(key))
+		b.pressed.connect(func():
+			people.touch[key]=true
+			if_jump(key))
 		b.released.connect(func(): people.touch[key]=false)
 
 func if_jump(key: String) -> void:

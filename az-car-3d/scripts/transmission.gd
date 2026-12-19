@@ -51,6 +51,7 @@ func reset() -> void:
 	clutch_torque=0
 	engine.reset_idle()
 	automatic.cooldown=0
+	continuous_ratio=5.34
 	message="Engine running • select a gear to drive"
 func reject_shift(reason: String) -> void:
 	message=reason
@@ -165,5 +166,6 @@ func update(delta: float,speed: float,gas: float,measured_wheel_omega: float = N
 	if engine.state==EngineMotor.State.STALLED: message="Engine stalled • clutch and START, or P/N in automatic"
 	return wheel_torque/config.wheel_radius_m
 func display() -> String:
+	if continuous_drive: return "Reverse" if selector=="R" else "Drive"
 	if mode==Mode.AUTOMATIC: return "AT "+selector+(" / "+str(auto_gear) if selector=="D" else "")
 	return "MT "+("R" if gear==-1 else ("N" if gear==0 else str(gear)))

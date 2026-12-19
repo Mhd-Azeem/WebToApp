@@ -81,6 +81,7 @@ func _physics_process(delta: float) -> void:
 				b=1
 				t=0
 		if reverse and transmission.selector=="R": t=maxf(t,0.7)
+	if simple_drive and t<0.01 and absf(signed_speed)<0.25: b=maxf(b,0.35)
 	if not controls_enabled:
 		t=0
 		b=1
