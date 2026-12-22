@@ -47,6 +47,7 @@ func _ready() -> void:
 	transmission_selector.add_item("Automatic transmission",1)
 	transmission_selector.custom_minimum_size=Vector2(300,52)
 	column.add_child(transmission_selector)
+	transmission_selector.hide()
 	engine_type_selector=OptionButton.new()
 	engine_type_selector.add_item("Petrol engine",0)
 	engine_type_selector.add_item("Diesel engine",1)
@@ -82,7 +83,7 @@ func _ready() -> void:
 			get_window().size=[Vector2i(1280,720),Vector2i(1600,900),Vector2i(1920,1080)][index])
 	transmission_selector.item_selected.connect(func(index: int): transmission_changed.emit(index))
 	var hint := Label.new()
-	hint.text="Stop before changing transmission\nGas: press 25%, drag UP for more\nBrake / clutch: slide down to reduce"
+	hint.text="Accelerate directly, no gear selection\nGas: press 25%, drag UP for more\nHold reverse to back up"
 	hint.add_theme_font_size_override("font_size",14)
 	column.add_child(hint)
 	saved.load("user://driving-settings.cfg")

@@ -18,21 +18,21 @@ func set_enabled(value: bool) -> void:
 func _ready() -> void:
 	set_physics_process(false)
 func _spawn() -> void:
-	for i in range(8):
+	for i in range(16):
 		var body := CharacterBody3D.new()
 		body.collision_layer=2
 		body.collision_mask=3
 		add_child(body)
 		var segment := i%4
-		body.position=ROUTE[segment].lerp(ROUTE[(segment+1)%4],0.15+0.45*float(i/4))
+		body.position=ROUTE[segment].lerp(ROUTE[(segment+1)%4],(float(i/4)+0.5)/4.0)
 		var shape := CollisionShape3D.new()
-		var kind: String=["sedan","hatchback","suv","van","bus"][i%5]
+		var kind: String=["sedan","hatchback","suv","van","bus","pickup","taxi"][i%7]
 		var box := BoxShape3D.new()
 		box.size=Vector3(2.1,2.4,6.3) if kind=="bus" else Vector3(1.8,1.8 if kind in ["suv","van"] else 1.3,4.1)
 		shape.shape=box
 		shape.position.y=0.85
 		body.add_child(shape)
-		var color := Color.from_hsv(float(i)/8,0.70,0.82)
+		var color := Color.from_hsv(float(i)/16,0.70,0.82)
 		var model := Coupe.traffic_model(body,color,kind)
 		model.set_meta("vehicle_type",kind)
 		model.position.y=-0.10
@@ -53,7 +53,7 @@ func _physics_process(delta: float) -> void:
 			offset=ROUTE[targets[i]]-body.position
 			offset.y=0
 		var direction := offset.normalized()
-		body.rotation.y=atan2(direction.x,direction.z)
+		body.rotation.y=lerp_angle(body.rotation.y,atan2(direction.x,direction.z),minf(delta*4,1.0))
 		var desired := minf(cruise[i],offset.length()/delta)
 		# Slow before route turns and retain speed-dependent stopping distance.
 		if offset.length()<18:
@@ -72,7 +72,15 @@ func _physics_process(delta: float) -> void:
 		var query := PhysicsRayQueryParameters3D.create(body.position+Vector3(0,0.8,0)+direction*2.2,body.position+Vector3(0,0.8,0)+direction*(7+speeds[i]*1.5))
 		query.exclude=[body.get_rid()]
 		if not get_world_3d().direct_space_state.intersect_ray(query).is_empty(): desired=0
-		if is_instance_valid(player) and body.position.distance_to(player.position)<9: desired=0
+		if is_instance_valid(player):
+			var gap:=player.position-body.position
+			var ahead:=gap.dot(direction)
+			var lateral:=absf(gap.dot(Vector3(-direction.z,0,direction.x)))
+			if ahead>0.0 and lateral<2.7:
+				desired=minf(desired,sqrt(maxf(0.0,2.0*4.5*(ahead-5.0))))
 		speeds[i]=move_toward(speeds[i],desired,delta*(8 if desired==0 else 2))
-		body.move_and_collide(direction*speeds[i]*delta)
+		var movement := body.move_and_collide(direction*speeds[i]*delta)
+		if movement!=null: speeds[i]=0.0
+		var visual := body.get_child(1) as Node3D
+		if visual!=null: visual.rotation.z=lerpf(visual.rotation.z,clampf(angle_difference(body.rotation.y,atan2(direction.x,direction.z))*0.055,-0.08,0.08),minf(delta*5,1.0))
 

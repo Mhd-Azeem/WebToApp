@@ -19,11 +19,15 @@ var last_shutdown := 0
 var frequency := 0.0
 var audible_rpm := 800.0
 var engine_mix := 0.0
+var load_mix:=0.0
+var throttle_mix:=0.0
+var intake: AudioStreamPlayer
+var overrun: AudioStreamPlayer
 var engine_type := 0 # 0 petrol, 1 diesel
 func set_engine_type(value: int) -> void:
 	engine_type=clampi(value,0,1)
 # Boost perceived engine loudness while limiting peaks from simultaneous layers.
-const ENGINE_GAIN = 3.2
+const ENGINE_GAIN = 1.25
 const MASTER_HEADROOM = 0.96
 var layer_weights := PackedFloat32Array()
 func _ready() -> void:
@@ -48,6 +52,8 @@ func _ready() -> void:
 		layers.append(_player(_stream("engine"+str(i),references[i]*car.transmission.config.engine_cylinders/120.0,1.5,true)))
 	for kind in ["rolling","wind","brake","horn"]:
 		noises[kind]=_player(_stream(kind,0,1.5,true))
+	intake=_player(_stream("intake",0,1.5,true))
+	overrun=_player(_stream("overrun",0,1.5,true))
 	starter=_player(_stream("starter",0,1.5,true))
 	shift_sound=_player(_stream("shift",0,0.12,false),false)
 	grind_sound=_player(_stream("grind",0,0.22,false),false)
@@ -70,6 +76,9 @@ static func _stream(kind: String,hz: float,duration: float,looping: bool) -> Aud
 	if cache.has(key): return cache[key]
 	var bytes := PackedByteArray()
 	var frames := roundi(duration*RATE)
+	if kind.begins_with("engine") and hz>0.0:
+		var cycles:=maxi(1,roundi(duration*hz))
+		frames=roundi(float(cycles)*RATE/hz)
 	bytes.resize(frames*2)
 	var rng := RandomNumberGenerator.new()
 	rng.seed=32003
@@ -82,8 +91,14 @@ static func _stream(kind: String,hz: float,duration: float,looping: bool) -> Aud
 		var v := 0.0
 		if kind.begins_with("engine"):
 			var index := int(kind.trim_prefix("engine"))
-			v=sin(phase)*0.19+sin(phase*2)*0.08+sin(phase*3)*0.045
-			v+=sin(phase*4)*(0.012+index*0.012)+sin(phase*6)*index*0.008
+			# Combustion pulse plus exhaust resonance, with increasing upper harmonics at higher RPM.
+			var pulse:=pow(maxf(0.0,sin(phase)),3.0)-0.21
+			v=pulse*0.30+sin(phase)*0.16+sin(phase*2+0.7)*0.065
+			v+=sin(phase*3+0.4)*0.038+sin(phase*5)*float(index)*0.011
+			v+=sin(phase*0.5)*0.025 if int(round(duration*hz))%2==0 else 0.0
+		elif kind=="intake": v=filtered*0.24+n*0.035
+		elif kind=="overrun": v=filtered*0.19+sin(TAU*65*time)*0.032
+		elif kind=="brake": v=(n-filtered)*0.17+sin(TAU*880*time)*0.012
 		elif kind=="horn": v=(sin(TAU*440*time)+sin(TAU*554*time))*0.16
 		elif kind=="starter": v=sin(TAU*45*time)*0.1+sin(TAU*130*time)*0.08+filtered*0.12
 		elif kind=="skid": v=filtered*0.04 # No high-frequency tire squeal
@@ -125,8 +140,16 @@ func _process(delta: float) -> void:
 		ignition.play()
 	audible_rpm=lerpf(audible_rpm,maxf(100,e.rpm),1-exp(-delta*18))
 	frequency=audible_rpm*car.transmission.config.engine_cylinders/120.0
-	var load := clampf(absf(e.load),0,1)
-	engine_mix=(0.60+load*0.28+e.throttle*0.12) if e.running else 0.0
+	var load := clampf(e.load,0,1)
+	load_mix=lerpf(load_mix,load,1-exp(-delta*7.0))
+	throttle_mix=lerpf(throttle_mix,e.throttle,1-exp(-delta*9.0))
+	# Positive engine torque is louder than a closed-throttle coast at the same RPM.
+	var rev:=clampf((audible_rpm-800.0)/5200.0,0.0,1.0)
+	engine_mix=(0.20+load_mix*0.28+throttle_mix*0.30+rev*0.08) if e.running else 0.0
+	_volume(intake,(0.05+rev*0.20)*throttle_mix if e.running else 0.0,delta,9.0)
+	intake.pitch_scale=lerpf(0.70,1.6,rev)
+	_volume(overrun,rev*(1.0-throttle_mix)*0.16 if e.running and e.load<0.0 else 0.0,delta,7.0)
+	overrun.pitch_scale=lerpf(0.7,1.5,rev)
 	if e.ignition_cut: engine_mix*=0.06
 	for i in range(layers.size()):
 		var weight := 0.0
@@ -138,14 +161,15 @@ func _process(delta: float) -> void:
 		layers[i].pitch_scale=clampf(audible_rpm/references[i]*(0.80 if engine_type==1 else 1.0),0.25,4)
 		# Diesel emphasizes lower harmonics and a rougher idle; petrol revs brighter.
 		var tone_gain := (1.20 if i<2 else 0.65) if engine_type==1 else (0.78 if i<2 else 1.12)
-		weight*=tone_gain
+		weight*=tone_gain*(lerpf(0.88,1.18,throttle_mix) if i>=2 else 1.0)
 		_volume(layers[i],weight*engine_mix*ENGINE_GAIN,delta,35 if e.ignition_cut else 14)
 	_volume(starter,0.75 if e.state==1 else 0.0,delta)
 	starter.pitch_scale=clampf(maxf(150,e.rpm)/400,0.5,1.7)
 	if t.shift_serial!=last_shift:
 		last_shift=t.shift_serial
-		shift_sound.volume_db=-7
-		shift_sound.play()
+		if not t.continuous_drive:
+			shift_sound.volume_db=-7
+			shift_sound.play()
 	if t.grind_serial!=last_grind:
 		last_grind=t.grind_serial
 		pass # Rejected gear changes retain the dashboard message; no screech.
@@ -162,6 +186,10 @@ func _process(delta: float) -> void:
 	_volume(noises.rolling,road*(0.31 if engine_type==1 else 0.24),delta)
 	noises.rolling.pitch_scale=clampf(speed/16,0.5,2.0)
 	_volume(noises.wind,pow(clampf(speed/65,0,1),1.7)*0.10,delta)
-	_volume(noises.brake,0.0,delta) # Remove sharp brake hiss/squeal
-	# Tire squeal disabled: retain traction/skid physics without the irritating screech.
+	var wet: float=1.0-float(car.wheel_physics.surface_grip)
+	var skid:=clampf(car.wheel_physics.skid,0.0,1.0)
+	var brake_gain:=clampf(speed/12.0,0.0,1.0)*maxf(skid*0.22,car.effective_brake*0.045)
+	_volume(noises.brake,brake_gain if car.wheel_physics.grounded else 0.0,delta,10.0)
+	noises.brake.pitch_scale=lerpf(0.7,1.35,clampf(speed/35.0,0.0,1.0))
+	_volume(noises.rolling,road*(0.24+wet*0.25),delta)
 	_volume(noises.horn,0.8 if car.horn>0 and car.controls_enabled else 0.0,delta,25)

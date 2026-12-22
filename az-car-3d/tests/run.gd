@@ -1,17 +1,49 @@
 extends SceneTree
 const T = preload("res://scripts/transmission.gd")
+const Impact = preload("res://scripts/collision_math.gd")
 var failures := 0
 func check(ok: bool, message: String) -> void:
 	if not ok:
 		failures+=1
 		push_error(message)
 func _initialize() -> void:
+	check(Impact.swept_hit(Vector3(0,0,2),Vector3(0,0,-3),Vector3(0,0,3),Vector3.FORWARD,1.0,2.1),"Swept car footprint detects fast pedestrian crossing")
+	check(not Impact.swept_hit(Vector3(4,0,2),Vector3(0,0,-3),Vector3(0,0,3),Vector3.FORWARD,1.0,2.1),"Swept footprint rejects pedestrians outside vehicle")
+	check(Impact.launch_velocity(Vector3(0,0,12)).length()>Impact.launch_velocity(Vector3(0,0,3)).length(),"Faster impacts produce larger bounded knockback")
 	var mechanical := preload("res://tests/drivetrain_checks.gd").new()
 	failures+=mechanical.run()
 	call_deferred("world_test")
 func world_test() -> void:
 	var scene = load("res://scenes/main.tscn").instantiate()
 	root.add_child(scene)
+	check(scene.car.simple_drive and scene.car.transmission.continuous_drive,"Gearless driving is the default")
+	check(scene.people.walkers.size()==64,"Pedestrian pool initialized")
+	check(scene.car.steering_target(1.0,14.0)>0.28,"City-speed steering remains responsive")
+	check(scene.car.steering_target(1.0,50.0)<0.08,"Highway steering tapers for stability")
+	check(is_equal_approx(scene.car.steering_target(1.0,14.0),scene.car.steering_target(1.0,-14.0)),"Reverse steering uses the same speed sensitivity")
+	scene.camera_mode=0
+	scene._cycle_camera()
+	check(scene.camera_mode==2,"Simple driving camera cycles to close chase")
+	scene._cycle_camera()
+	check(scene.camera_mode==1,"Simple driving camera cycles to first person")
+	scene._cycle_camera()
+	check(scene.camera_mode==0,"Simple driving camera returns to long chase")
+	scene.people.on_foot=true
+	scene.walk_camera_mode=0
+	scene._cycle_camera()
+	check(scene.walk_camera_mode==2 and scene.camera_mode==0,"Walking has independent close chase")
+	scene._cycle_camera()
+	check(scene.walk_camera_mode==1,"Walking camera cycles to first person")
+	scene._cycle_camera()
+	check(scene.walk_camera_mode==0,"Walking camera returns to long chase")
+	scene.people.on_foot=false
+	scene.weather.apply(3)
+	check(scene.car.wheel_physics.surface_grip<1.0,"Rain reduces tire grip")
+	scene.weather.apply(0)
+	# Preserve legacy mechanical regression coverage separately from gameplay.
+	scene.simple_mode=false
+	scene.car.simple_drive=false
+	scene.car.transmission.continuous_drive=false
 	scene.desktop_mode=false
 	for pedal in scene.pedals.values(): pedal.visible=true
 	for button in scene.touch_buttons: button.visible=true
@@ -167,7 +199,7 @@ func world_test() -> void:
 	scene.settings.traffic_toggle.button_pressed=true
 	await physics_frame
 	await physics_frame
-	check(scene.traffic.enabled and scene.traffic.vehicles.size()==8,"Settings enables bounded traffic")
+	check(scene.traffic.enabled and scene.traffic.vehicles.size()==16,"Settings enables bounded traffic")
 	var colors := {}
 	for body in scene.traffic.vehicles:
 		var models: Array = body.get_children().filter(func(child: Node): return child.has_meta("coupe"))
@@ -182,7 +214,7 @@ func world_test() -> void:
 					var mat: StandardMaterial3D=mesh_node.material_override if mesh_node.material_override!=null else mesh_node.mesh.surface_get_material(0)
 					check(mat.albedo_color.is_equal_approx(models[0].get_meta("paint")),"Shared traffic geometry retains individual paint color")
 			check(painted==1,"One merged paint surface per traffic coupe")
-	check(colors.size()==8,"Eight different traffic paint colors")
+	check(colors.size()==16,"Sixteen different traffic paint colors")
 	var before: Vector3=scene.traffic.vehicles[0].position
 	for i in range(60): await physics_frame
 	check(scene.traffic.vehicles[0].position.distance_to(before)>0.1,"Traffic moves along connected roads")
@@ -228,6 +260,11 @@ func world_test() -> void:
 	print("High-speed drive peak: ",max_kph," km/h, gear ",scene.car.transmission.auto_gear,", position ",scene.car.position)
 	var landscape = scene.find_child("Landscape",true,false)
 	check(landscape!=null and landscape.tree_count>100 and landscape.terrain_count>150,"Trees and terrain cover extended world")
+	var dense_city = scene.find_child("DenseCity",true,false)
+	check(dense_city!=null and dense_city.building_count>=120,"Dense city adds at least 120 solid buildings")
+	var building_ray := PhysicsRayQueryParameters3D.create(Vector3(40,50,240),Vector3(40,-2,240))
+	var building_hit: Dictionary = scene.get_world_3d().direct_space_state.intersect_ray(building_ray)
+	check(not building_hit.is_empty() and building_hit.position.y>5.0,"Dense city buildings have collision")
 	var hill: Vector3=Vector3(305.2,0,507.3)
 	hill.y=landscape.height_at(hill.x,hill.z)
 	var terrain_hit: Dictionary = scene.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(hill+Vector3(0,15,0),hill-Vector3(0,5,0)))

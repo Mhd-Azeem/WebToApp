@@ -87,6 +87,7 @@ static func build(parent: Node3D, color: Color,kind := "sedan") -> Node3D:
 	elif kind=="suv": height=1.78; rear=-1.65
 	elif kind=="van": height=2.02; rear=-1.90
 	elif kind=="bus": height=2.25; rear=-1.95
+	elif kind=="pickup": height=1.65; rear=-0.35
 	G.profile_mesh(visual,[[-2.0,0.81,1.0,1.08],[rear,0.70,1.01,height],[0.10,0.71,1.01,height],[0.99,0.83,1.0,1.08]],glass)
 	G.profile_mesh(visual,[[rear,0.69,height-0.03,height+0.03],[rear+0.15,0.70,height-0.02,height+0.04],[0.10,0.70,height-0.02,height+0.04],[0.18,0.68,height-0.03,height+0.03]],paint)
 	for z in [rear+0.12,-0.50,0.12]:
@@ -97,6 +98,10 @@ static func build(parent: Node3D, color: Color,kind := "sedan") -> Node3D:
 		for side in [-1,1]:
 			G.box(visual,Vector3(side*0.75,1.4,-2.14),Vector3(0.10,0.40,0.04),G.material("",Color(0.7,0.025,0.03)))
 	if kind=="bus": visual.scale=Vector3(1.15,1.10,1.45)
+	if kind=="pickup":
+		for side in [-1.0,1.0]: G.box(visual,Vector3(side*0.82,1.17,-1.40),Vector3(0.14,0.36,1.25),paint)
+		G.box(visual,Vector3(0,1.17,-2.02),Vector3(1.65,0.36,0.14),paint)
+	if kind=="taxi": G.box(visual,Vector3(0,1.52,-0.1),Vector3(0.42,0.17,0.23),G.material("",Color(0.95,0.72,0.12)))
 	for side in [-1.0,1.0]:
 		G.box(visual,Vector3(side*0.94,0.51,-0.1),Vector3(0.12,0.09,2.65),trim)
 		G.box(visual,Vector3(side*0.83,1.24,-0.60),Vector3(0.055,0.43,0.08),paint)

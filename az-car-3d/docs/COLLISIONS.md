@@ -1,0 +1,6 @@
+# Collision and impact upgrade (Android preview)
+- Vehicle contacts use existing Godot physics, continuous collision detection and a low-restitution material. Solver impulse severity controls bounded damage, camera feedback and brief sparks. Player reset restores condition.
+- Smoke appears at wheel contacts during high-slip braking, drifting/handbrake or wheelspin. Performance mode limits emitting wheels. These are CPU particles, not physical smoke.
+- Player and NPC vehicle motion use a swept footprint for pedestrian hits. Nearby pedestrian proxies receive speed-dependent knockback and angular motion, collide with the environment, and recover after a short interval. At most six proxies are active. Brief red particle effects are non-graphic. This is a single-body tumble approximation, not articulated skeletal ragdoll physics; the supplied GLBs are still missing from the branch.
+- Traffic braking uses forward/lateral separation and stopping-distance estimates.
+- New pure collision helper tests join the existing suite. No runtime test, Android export or physical profiling was completed in this change. No mesh damage, persistent injuries, full rigid-body traffic or player-character hit reaction is implemented.

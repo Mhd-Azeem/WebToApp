@@ -1,5 +1,6 @@
 extends Node3D
 const G = preload("res://scripts/geometry.gd")
+const CITY = preload("res://scripts/dense_city.gd")
 const SIZE := 80
 const STEP := 10
 var noise := FastNoiseLite.new()
@@ -38,7 +39,7 @@ func _ready() -> void:
 			if absf(p.z)<215: continue
 			if _road_distance(p.x,p.z)<18: continue
 			# Keep sparse fringe buildings clear too.
-			if _near_building(p): continue
+			if _near_building(p) or CITY.reserved_plot(p.x,p.z): continue
 			_tree(p,rng.randf_range(0.85,1.45),tree_count%3)
 	# Green pockets fit between the existing city building rows.
 	for road in [-96.0,0.0,96.0]:
@@ -61,6 +62,7 @@ func _road_distance(x: float,z: float) -> float:
 	return d
 
 func height_at(x: float,z: float) -> float:
+	if CITY.reserved_plot(x,z): return -0.18
 	if absf(z)<215 and x<185: return -0.18
 	if _near_building(Vector3(x,0,z)): return -0.18
 	var road_blend := clampf((_road_distance(x,z)-14.0)/32.0,0,1)

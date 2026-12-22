@@ -12,6 +12,8 @@ var engine: EngineMotor
 var coupling: ClutchModel
 var automatic: Automatic
 var mode := Mode.MANUAL
+var continuous_drive := false
+var continuous_ratio := 5.34
 var gear := 0
 var selector := "P"
 var clutch := 0.0
@@ -49,6 +51,7 @@ func reset() -> void:
 	clutch_torque=0
 	engine.reset_idle()
 	automatic.cooldown=0
+	continuous_ratio=5.34
 	message="Engine running • select a gear to drive"
 func reject_shift(reason: String) -> void:
 	message=reason
@@ -110,10 +113,19 @@ func start_stop() -> void:
 func ratio(_speed: float = 0.0) -> float:
 	if mode==Mode.MANUAL: return config.reverse_ratio if gear==-1 else config.forward_ratios[gear]
 	if selector=="R": return config.reverse_ratio
+	if continuous_drive and selector=="D": return continuous_ratio
 	return config.forward_ratios[auto_gear] if selector=="D" else 0.0
 func update(delta: float,speed: float,gas: float,measured_wheel_omega: float = NAN,grounded: bool = true) -> float:
 	var wheel_omega := speed/config.wheel_radius_m if is_nan(measured_wheel_omega) else measured_wheel_omega
-	if mode==Mode.AUTOMATIC and selector=="D" and shift_timer<=0 and engine.running:
+	if continuous_drive and selector=="D":
+		# Continuous ratio, with a rising power target during acceleration and lower cruise/overrun RPM.
+		var road_speed:=absf(speed)
+		var cruise_rpm:=clampf(1050.0+road_speed*30.0,1050.0,2800.0)
+		var power_rpm:=clampf(2550.0+road_speed*65.0,2550.0,5400.0)
+		var target_rpm:=lerpf(cruise_rpm,power_rpm,pow(clampf(gas,0.0,1.0),0.75))
+		var target_ratio := clampf(target_rpm*TAU/60.0/maxf(absf(wheel_omega)*config.final_drive,0.1),0.97,5.34)
+		continuous_ratio=move_toward(continuous_ratio,target_ratio,delta*2.2)
+	if not continuous_drive and mode==Mode.AUTOMATIC and selector=="D" and shift_timer<=0 and engine.running:
 		var next := automatic.schedule(delta,auto_gear,rpm,gas,engine.load,speed,wheel_omega)
 		if next!=auto_gear:
 			auto_gear=next
@@ -159,5 +171,6 @@ func update(delta: float,speed: float,gas: float,measured_wheel_omega: float = N
 	if engine.state==EngineMotor.State.STALLED: message="Engine stalled • clutch and START, or P/N in automatic"
 	return wheel_torque/config.wheel_radius_m
 func display() -> String:
+	if continuous_drive: return "Reverse" if selector=="R" else "Drive"
 	if mode==Mode.AUTOMATIC: return "AT "+selector+(" / "+str(auto_gear) if selector=="D" else "")
 	return "MT "+("R" if gear==-1 else ("N" if gear==0 else str(gear)))

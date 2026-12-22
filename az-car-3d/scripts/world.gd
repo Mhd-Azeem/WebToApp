@@ -43,7 +43,7 @@ func _ready() -> void:
 				for slot in range(3):
 					var x: float = -72.0 + col*96.0 + slot*23.0
 					var z: float = -140.0 + row*80.0 + (0 if side==-1 else 40)
-					_building(Vector3(x,0,z),2+(row+col+slot)%5,(row+slot)%3)
+					_building(Vector3(x,0,z),3+(row+col+slot)%7,(row+slot)%3)
 	# Seafront promenade, sea and protective wall west of district.
 	G.box(self,Vector3(-220,-0.28,0),Vector3(180,0.1,500),G.material("",Color(0.08,0.37,0.47)))
 	G.box(self,Vector3(-124,0,0),Vector3(12,0.15,365),pavement,true)
@@ -92,6 +92,10 @@ Future coastal district",Vector3(96,5,181),25).rotation.y=PI
 	add_child(landscape)
 	_batch_geometry(landscape)
 	_batch_geometry(extension)
+	var city := Node3D.new()
+	city.name = "DenseCity"
+	city.set_script(preload("res://scripts/dense_city.gd"))
+	add_child(city)
 	landmark_count = 4
 	_urban_details()
 	_reference_city_details()
