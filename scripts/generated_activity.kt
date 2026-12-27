@@ -53,7 +53,7 @@ class MainActivity:AppCompatActivity(){
  private val slots=ArrayList<TabSlot>()
  private val tabs:List<WebView?> get()=slots.map{it.web}
  private val prefs by lazy {getSharedPreferences("web_settings",MODE_PRIVATE)}
- private val liteMode:Boolean get()=prefs.getBoolean("lite_mode",false)
+ private val liteMode:Boolean get()=prefs.getBoolean("lite_mode",__LITE_DEFAULT__)
  private fun currentWeb():WebView?=slots.getOrNull(active)?.web
  private fun tabAddress(slot:TabSlot):String=slot.web?.url?:slot.address
  private fun residentLimit():Int {
@@ -63,7 +63,7 @@ class MainActivity:AppCompatActivity(){
  private fun trimTabs(limit:Int=residentLimit()){
   val background=slots.filterIndexed{i,s->i!=active&&s.web!=null}
   // Avoid discarding live pages by default; evict on explicit Lite mode or memory pressure.
-  if(!liteMode && limit==residentLimit())return
+  if(!liteMode && limit==residentLimit() && !((getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).isLowRamDevice))return
   var resident=slots.count{it.web!=null}
   for(slot in background){
    if(resident<=limit)break
@@ -174,6 +174,7 @@ class MainActivity:AppCompatActivity(){
  private val uiHandler=android.os.Handler(android.os.Looper.getMainLooper())
  @SuppressLint("SetJavaScriptEnabled")
  override fun onCreate(savedInstanceState:Bundle?){
+  setTheme(R.style.Theme_WebToApp)
   super.onCreate(savedInstanceState)
   WindowCompat.setDecorFitsSystemWindows(window,false)
   window.statusBarColor=Color.BLACK
@@ -489,7 +490,7 @@ class MainActivity:AppCompatActivity(){
   val settingsPrefs=getSharedPreferences("web_settings",MODE_PRIVATE)
   w.settings.cacheMode=WebSettings.LOAD_DEFAULT
   w.settings.allowFileAccess=false
-  w.settings.allowContentAccess=false
+  w.settings.allowContentAccess=true
   w.settings.textZoom=settingsPrefs.getInt("text_scale",100)
   if(settingsPrefs.getBoolean("desktop",false)){
    w.settings.userAgentString=w.settings.userAgentString.replace("Mobile ","").replace("; wv","")
@@ -1292,7 +1293,7 @@ class MainActivity:AppCompatActivity(){
    }.show()
   }
   section("Performance")
-   toggle("Lite mode (apply on next tab switch)","lite_mode")
+   toggle("Lite mode (apply on next tab switch)","lite_mode",__LITE_DEFAULT__)
    section("Browsing")
   toggle("Restore previous tabs","restore_tabs",true)
   toggle("Open links in background","background_tabs",true)
