@@ -48,7 +48,7 @@ if 'android:name=".VideoPlayerActivity"' not in s:
 if 'android:name=".DownloadService"' not in s:
     s=s.replace('</application>','<service android:name=".DownloadService" android:exported="false" '
      'android:foregroundServiceType="dataSync" />\n    </application>')
-s=re.sub(r'android:label="[^"]*"',f'android:label="{name}"',s); s=re.sub(r'android:screenOrientation="[^"]*"',f'android:screenOrientation="{orientation}"',s)
+s=re.sub(r'android:label="[^"]*"',lambda _:f'android:label="{name}"',s); s=re.sub(r'android:screenOrientation="[^"]*"',f'android:screenOrientation="{orientation}"',s)
 # Cropper is needed by the builder only, not by generated website apps.
 s=re.sub(r'\s*<activity android:name="com\.canhub\.cropper\.CropImageActivity"[^>]*/>','',s)
 s=s.replace('</application>','<activity android:name=".OfflineActivity" android:exported="false" />\n<activity android:name=".PrivateActivity" android:exported="false" />\n</application>')
@@ -81,9 +81,10 @@ values31=res/'values-v31'; values31.mkdir(exist_ok=True)
 <style name="Theme.WebToApp.GeneratedSplash" parent="Theme.WebToApp">
 <item name="android:windowBackground">{a.splash_color}</item>
 </style></resources>''')
+(res/'values'/'generated_launcher_colors.xml').write_text(f'<resources><color name="generated_launcher_background">{a.icon_background}</color></resources>')
 adaptive=res/'mipmap-anydpi-v26'; adaptive.mkdir(exist_ok=True)
 (adaptive/'app_launcher.xml').write_text(f'''<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-<background android:drawable="{a.icon_background}"/>
+<background android:drawable="@color/generated_launcher_background"/>
 <foreground android:drawable="@drawable/app_icon"/>
 </adaptive-icon>''')
 (res/'values'/'generated_icon.xml').write_text('<resources><item type="mipmap" name="app_launcher">@drawable/app_icon</item></resources>')
