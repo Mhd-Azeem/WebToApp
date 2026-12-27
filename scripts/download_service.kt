@@ -251,8 +251,8 @@ class DownloadService : Service() {
  }
 
  @Synchronized private fun drainQueue(){
-  val maxActive=getSharedPreferences("web_settings",MODE_PRIVATE)
-   .getInt("parallel_downloads",2).coerceIn(1,3)
+  val settings=getSharedPreferences("web_settings",MODE_PRIVATE)
+  val maxActive=if(settings.getBoolean("lite_mode",false))1 else settings.getInt("parallel_downloads",2).coerceIn(1,3)
   while(running.size<maxActive && queueOrder.isNotEmpty()){
    val id=queueOrder.poll()?:break
    if(!queued.remove(id))continue
