@@ -35,7 +35,22 @@ jobs:
         run: python3 scripts/configure_template.py --url 'https://example.com' --name 'WebToApp Smoke Test' --package 'com.webtoapp.smoketest' --orientation auto
       - name: Compile the generated Android app
         working-directory: android-template
-        run: gradle assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          for attempt in 1 2 3 4; do
+            if gradle assembleDebug --stacktrace 2>&1 | tee build-attempt.log; then
+              exit 0
+            fi
+            if ! grep -Eqi 'status code (429|502|503|504)|Too Many Requests|Read timed out|Connection reset' build-attempt.log; then
+              exit 1
+            fi
+            if [ "$attempt" -eq 4 ]; then exit 1; fi
+            delay=$((30 * attempt))
+            echo "Transient dependency/network failure; retrying in ${delay}s"
+            sleep "$delay"
+          done
+          exit 1
       - name: Upload generated test APK
         uses: actions/upload-artifact@v4
         with:
