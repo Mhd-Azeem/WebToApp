@@ -54,6 +54,51 @@ class MainActivity:AppCompatActivity(){
  private val tabs:List<WebView?> get()=slots.map{it.web}
  private val prefs by lazy {getSharedPreferences("web_settings",MODE_PRIVATE)}
  private val liteMode:Boolean get()=prefs.getBoolean("lite_mode",__LITE_DEFAULT__)
+ private val sitePrefs by lazy {getSharedPreferences("site_permissions",MODE_PRIVATE)}
+ private var pendingPermission:((Boolean)->Unit)?=null
+ private val permissionLauncher=registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()){result->
+  val callback=pendingPermission;pendingPermission=null;callback?.invoke(result.values.all{it}&&result.isNotEmpty())
+ }
+ private fun originKey(raw:String):String?{
+  val u=Uri.parse(raw)
+  if(u.scheme!="https"||u.host.isNullOrBlank())return null
+  return "https://"+u.host!!.lowercase(java.util.Locale.ROOT)+":"+(if(u.port<0)443 else u.port)
+ }
+ private fun askSitePermission(origin:String,kind:String,permissions:Array<String>,done:(Boolean)->Unit){
+  val key=originKey(origin)
+  if(key==null||pendingPermission!=null){done(false);return}
+  fun grant(){
+   if(permissions.all{checkSelfPermission(it)==android.content.pm.PackageManager.PERMISSION_GRANTED}){done(true);return}
+   pendingPermission=done;permissionLauncher.launch(permissions)
+  }
+  when(sitePrefs.getString("$key|$kind","ask")){
+   "block"->done(false)
+   "allow"->grant()
+   else->AlertDialog.Builder(this).setTitle("$kind permission")
+    .setMessage("$key requests access. Allow this website?")
+    .setPositiveButton("Allow once"){_,_->grant()}
+    .setNeutralButton("Always allow"){_,_->sitePrefs.edit().putString("$key|$kind","allow").apply();grant()}
+    .setNegativeButton("Block"){_,_->sitePrefs.edit().putString("$key|$kind","block").apply();done(false)}
+    .setOnCancelListener{done(false)}.show()
+  }
+ }
+ private fun applyWebAppearance(web:WebView){
+  val dark=when(prefs.getInt("theme",2)){0->true;1->false;else->(resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_YES}
+  if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING))
+   androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(web.settings,dark)
+ }
+ private fun showSitePermissions(){
+  val origin=originKey(currentWeb()?.url?:home)
+  if(origin==null){Toast.makeText(this,"HTTPS website required",Toast.LENGTH_SHORT).show();return}
+  val kinds=arrayOf("Camera","Microphone","Camera and microphone","Location")
+  AlertDialog.Builder(this).setTitle(origin).setItems(kinds){_,i->
+   val key=origin+"|"+kinds[i]
+   val values=arrayOf("ask","allow","block")
+   AlertDialog.Builder(this).setTitle(kinds[i]).setSingleChoiceItems(arrayOf("Ask","Allow","Block"),values.indexOf(sitePrefs.getString(key,"ask"))){d,j->
+    sitePrefs.edit().putString(key,values[j]).apply();d.dismiss()
+   }.show()
+  }.show()
+ }
  private fun currentWeb():WebView?=slots.getOrNull(active)?.web
  private fun tabAddress(slot:TabSlot):String=slot.web?.url?:slot.address
  private fun residentLimit():Int {
@@ -339,7 +384,7 @@ class MainActivity:AppCompatActivity(){
    visibility=View.GONE
    setOnClickListener{setDockExpanded(true)}
   }
-  val dockWidth=(resources.displayMetrics.widthPixels-24.dp()).coerceAtMost(420.dp())
+  val dockWidth=(resources.displayMetrics.widthPixels-24.dp()).coerceAtMost(prefs.getInt("dock_width",420).dp())
   overlay.addView(controls,FrameLayout.LayoutParams(286.dp(),-2,android.view.Gravity.BOTTOM or android.view.Gravity.END).apply{
    bottomMargin=99.dp();rightMargin=13.dp()
   })
@@ -489,6 +534,7 @@ class MainActivity:AppCompatActivity(){
   w.settings.apply{javaScriptEnabled=true;domStorageEnabled=true;databaseEnabled=true;setSupportMultipleWindows(true);javaScriptCanOpenWindowsAutomatically=true;useWideViewPort=true;loadWithOverviewMode=true;mediaPlaybackRequiresUserGesture=false}
   val settingsPrefs=getSharedPreferences("web_settings",MODE_PRIVATE)
   w.settings.cacheMode=WebSettings.LOAD_DEFAULT
+  applyWebAppearance(w)
   w.settings.allowFileAccess=false
   w.settings.allowContentAccess=true
   w.settings.textZoom=settingsPrefs.getInt("text_scale",100)
@@ -581,6 +627,26 @@ class MainActivity:AppCompatActivity(){
    }
   }
   w.webChromeClient=object:WebChromeClient(){
+   override fun onPermissionRequest(request:PermissionRequest){
+    if(currentWeb()!==w||originKey(w.url?:home)!=originKey(request.origin.toString())){request.deny();return}
+    val requested=request.resources
+    val camera=PermissionRequest.RESOURCE_VIDEO_CAPTURE in requested
+    val mic=PermissionRequest.RESOURCE_AUDIO_CAPTURE in requested
+    if(requested.isEmpty()||requested.any{it!=PermissionRequest.RESOURCE_VIDEO_CAPTURE&&it!=PermissionRequest.RESOURCE_AUDIO_CAPTURE}){request.deny();return}
+    val permissions=mutableListOf<String>()
+    if(camera)permissions.add(android.Manifest.permission.CAMERA)
+    if(mic)permissions.add(android.Manifest.permission.RECORD_AUDIO)
+    val kind=if(camera&&mic)"Camera and microphone" else if(camera)"Camera" else "Microphone"
+    askSitePermission(request.origin.toString(),kind,permissions.toTypedArray()){allowed->
+     runCatching{if(allowed&&currentWeb()===w&&originKey(w.url?:home)==originKey(request.origin.toString()))request.grant(requested) else request.deny()}
+    }
+   }
+   override fun onGeolocationPermissionsShowPrompt(origin:String,callback:GeolocationPermissions.Callback){
+    if(currentWeb()!==w||originKey(w.url?:home)!=originKey(origin)){callback.invoke(origin,false,false);return}
+    askSitePermission(origin,"Location",arrayOf(android.Manifest.permission.ACCESS_COARSE_LOCATION)){allowed->
+     callback.invoke(origin,allowed&&currentWeb()===w&&originKey(w.url?:home)==originKey(origin),false)
+    }
+   }
    override fun onShowCustomView(view:View,callback:CustomViewCallback){
     enterHtmlFullscreen(view,callback)
    }
@@ -689,7 +755,7 @@ class MainActivity:AppCompatActivity(){
   chromeVisible=visible
   lastChromeTransitionAt=SystemClock.elapsedRealtime()
   if(!visible)setControlsExpanded(false)
-  val duration=260L
+  val duration=if(liteMode)0L else 260L
   if(::addressBarView.isInitialized){
    // Animate translation/opacity only. Never remeasure WebView on each frame.
    addressBarView.animate().cancel()
@@ -1280,7 +1346,13 @@ class MainActivity:AppCompatActivity(){
   section("Appearance")
   row("Theme","AMOLED Black / Light / System"){
    val options=arrayOf("AMOLED Black","Light","System")
-   AlertDialog.Builder(this).setItems(options){_,i->prefs.edit().putInt("theme",i).apply();Toast.makeText(this,"Theme preference saved",Toast.LENGTH_SHORT).show()}.show()
+   AlertDialog.Builder(this).setItems(options){_,i->prefs.edit().putInt("theme",i).apply();tabs.filterNotNull().forEach{applyWebAppearance(it)}}.show()
+  }
+  row("Dock width","Compact / Standard / Wide"){
+   AlertDialog.Builder(this).setItems(arrayOf("Compact","Standard","Wide")){_,i->
+    val width=intArrayOf(280,360,420)[i];prefs.edit().putInt("dock_width",width).apply()
+    floatingDock.layoutParams=floatingDock.layoutParams.apply{this.width=(resources.displayMetrics.widthPixels-24.dp()).coerceAtMost(width.dp())}
+   }.show()
   }
   row("Accent color","Cyan / Blue / Purple"){
    AlertDialog.Builder(this).setItems(arrayOf("Cyan","Blue","Purple")){_,i->prefs.edit().putInt("accent",i).apply()}.show()
@@ -1339,14 +1411,31 @@ class MainActivity:AppCompatActivity(){
    }.setNegativeButton("Cancel",null).show()
   }
   section("Privacy & Security")
-  row("Website permissions","Camera, microphone and location"){
-   startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName")))
-  }
+  row("Website permissions","Camera, microphone and location"){showSitePermissions()}
+  row("Reset website permissions"){sitePrefs.edit().clear().apply()}
   row("Clear cookies"){
    CookieManager.getInstance().removeAllCookies(null);CookieManager.getInstance().flush()
   }
   row("Clear browsing history"){tabs.filterNotNull().forEach{it.clearHistory()}}
   row("Clear cache"){tabs.filterNotNull().forEach{it.clearCache(true)}}
+  row("Save current page offline","Save a local web archive"){
+   val web=currentWeb()?:return@row
+   if(originKey(web.url?:home)==null){Toast.makeText(this,"HTTPS page required",Toast.LENGTH_SHORT).show();return@row}
+   AlertDialog.Builder(this).setTitle("Save page for offline reading?")
+    .setMessage("A local copy may contain private information. Only save pages you are allowed to keep.")
+    .setNegativeButton("Cancel",null).setPositiveButton("Save"){_,_->
+     val folder=File(filesDir,"offline_pages").apply{mkdirs()}
+     web.saveWebArchive(File(folder,System.currentTimeMillis().toString()+".mht").absolutePath,false){path->
+      Toast.makeText(this,if(path==null)"Unable to save page" else "Offline page saved",Toast.LENGTH_SHORT).show()
+     }
+    }.show()
+  }
+  row("Saved offline pages","Read local snapshots"){startActivity(Intent(this,OfflineActivity::class.java))}
+  row("Private browsing","Separate browsing profile on supported WebViews"){
+   if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE)){
+    startActivity(Intent(this,PrivateActivity::class.java).putExtra("home",home))
+   }else Toast.makeText(this,"Private profiles unavailable on this WebView",Toast.LENGTH_LONG).show()
+  }
   section("About")
   row("App version",packageManager.getPackageInfo(packageName,0).versionName?:"1.0"){}
   row("Developer","Made by Mohammed Azeem"){}

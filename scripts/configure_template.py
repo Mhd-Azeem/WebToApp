@@ -51,7 +51,11 @@ if 'android:name=".DownloadService"' not in s:
 s=re.sub(r'android:label="[^"]*"',f'android:label="{name}"',s); s=re.sub(r'android:screenOrientation="[^"]*"',f'android:screenOrientation="{orientation}"',s)
 # Cropper is needed by the builder only, not by generated website apps.
 s=re.sub(r'\s*<activity android:name="com\.canhub\.cropper\.CropImageActivity"[^>]*/>','',s)
+s=s.replace('</application>','<activity android:name=".OfflineActivity" android:exported="false" />\n<activity android:name=".PrivateActivity" android:exported="false" />\n</application>')
+s=s.replace('<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />','<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />')
 manifest.write_text(s)
+for module, target in [('offline_activity.kt','OfflineActivity.kt'),('private_activity.kt','PrivateActivity.kt')]:
+    (main.parent/target).write_text(Path(__file__).with_name(module).read_text())
 if a.icon_base64:
     try:
         icon_xml=src/'res/drawable/app_icon.xml'
@@ -59,7 +63,10 @@ if a.icon_base64:
         (src/'res/drawable/app_icon.jpg').write_bytes(base64.b64decode(a.icon_base64))
     except Exception as e:
         print("Custom icon could not be decoded; using default icon:",e)
-s=gradle.read_text(); s=re.sub(r'applicationId = "[^"]*"',f'applicationId = "{pkg}"',s); gradle.write_text(s)
+s=gradle.read_text()
+s=re.sub(r'^.*android-image-cropper.*\n','',s,flags=re.M)
+s=s.replace('dependencies {','dependencies {\n    implementation("androidx.webkit:webkit:1.12.1")')
+s=re.sub(r'applicationId = "[^"]*"',f'applicationId = "{pkg}"',s); gradle.write_text(s)
 
 # Native system splash and adaptive launcher branding.
 res=src/'res'
