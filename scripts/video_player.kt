@@ -36,8 +36,8 @@ class VideoPlayerActivity : AppCompatActivity() {
  private var pip = false
  private var captions = true
  private var fill = false
- private val speeds = floatArrayOf(0.75f,1.0f,1.25f,1.5f,2.0f)
- private var speedIndex = 1
+ private val speeds = floatArrayOf(0.25f,0.5f,0.75f,1.0f,1.25f,1.5f,2.0f,2.5f,3.0f)
+ private var speedIndex = 3
  private fun Int.dp()=(this * resources.displayMetrics.density).toInt()
  private fun action(label:String,click:()->Unit)=TextView(this).apply{
   text=label;textSize=13f;gravity=Gravity.CENTER
@@ -101,6 +101,8 @@ class VideoPlayerActivity : AppCompatActivity() {
   root.addView(controls,FrameLayout.LayoutParams(-1,-2,Gravity.TOP))
   setContentView(root)
   player.setMediaItem(MediaItem.fromUri(uri))
+  val position=savedInstanceState?.getLong("position")?:0L
+  if(position>0)player.seekTo(position)
   player.prepare()
   player.playWhenReady=true
  }
@@ -123,6 +125,10 @@ class VideoPlayerActivity : AppCompatActivity() {
  override fun onPause(){
   super.onPause()
   if(!pip && ::player.isInitialized && !isChangingConfigurations)player.pause()
+ }
+ override fun onSaveInstanceState(outState:Bundle){
+  if(::player.isInitialized)outState.putLong("position",player.currentPosition)
+  super.onSaveInstanceState(outState)
  }
  override fun onDestroy(){
   if(::videoView.isInitialized)videoView.player=null
