@@ -17,6 +17,9 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - name: Compile offline player and verify signed APK
         working-directory: coast-player
@@ -25,7 +28,7 @@ jobs:
           B="$ANDROID_HOME/build-tools/35.0.0"
           J="$ANDROID_HOME/platforms/android-35/android.jar"
           mkdir -p classes dex
-          javac -source 8 -target 8 -bootclasspath "$J" -d classes src/game/coast/player/Player.java
+          javac -source 8 -target 8 -classpath "$J" -d classes src/game/coast/player/Player.java
           "$B/d8" --min-api 24 --lib "$J" --output dex classes/game/coast/player/*.class
           "$B/aapt" package -f -M AndroidManifest.xml -I "$J" -F base.apk
           zip -j base.apk dex/classes.dex
