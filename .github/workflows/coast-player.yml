@@ -1,0 +1,41 @@
+name: Offline Coast Player APK
+on:
+  push:
+    branches: [feature/az-car-3d-akurana-map]
+    paths: ['coast-player/**', '.github/workflows/coast-player.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Compile offline player and verify signed APK
+        working-directory: coast-player
+        run: |
+          set -eu
+          B="$ANDROID_HOME/build-tools/35.0.0"
+          J="$ANDROID_HOME/platforms/android-35/android.jar"
+          mkdir -p classes dex
+          javac -source 8 -target 8 -bootclasspath "$J" -d classes src/game/coast/player/Player.java
+          "$B/d8" --min-api 24 --lib "$J" --output dex classes/game/coast/player/*.class
+          "$B/aapt" package -f -M AndroidManifest.xml -I "$J" -F base.apk
+          zip -j base.apk dex/classes.dex
+          "$B/zipalign" -f 4 base.apk aligned.apk
+          keytool -genkeypair -keystore "$RUNNER_TEMP/sign.jks" -storepass android -alias player -keypass android -dname 'CN=Coast Player' -keyalg RSA -keysize 2048 -validity 10000
+          "$B/apksigner" sign --ks "$RUNNER_TEMP/sign.jks" --ks-pass pass:android --out CoastPlayer.apk aligned.apk
+          "$B/apksigner" verify --verbose CoastPlayer.apk
+          "$B/aapt" dump badging CoastPlayer.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CoastPlayer
+          path: coast-player/CoastPlayer.apk
+          if-no-files-found: error
